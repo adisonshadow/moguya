@@ -48,6 +48,7 @@ import {
   getFullImageDisplayFrameInDoc,
   getInitialCropDocRectFromLayer,
   mapDocCropRectToSourceCrop,
+  renderShapedCropDataUrl,
 } from './imageCropHelpers';
 import { removeWhiteBackdropFromDataUrl } from '@/utils/instantTransparencyMatting';
 import { MattingSettingsPanel } from '@/components/character/MattingSettingsPanel';
@@ -405,6 +406,8 @@ export const ImageEditorPage: React.FC = () => {
   const largeInsertResolveRef = useRef<((v: LargeImageInsertChoice | null) => void) | null>(null);
   const [saveToAssetOpen, setSaveToAssetOpen] = useState(false);
   const [imageCropSession, setImageCropSession] = useState<ImageCropSession | null>(null);
+  const [imageCropApplying, setImageCropApplying] = useState(false);
+  const imageCropApplyGenRef = useRef(0);
   const [canvasEditSession, setCanvasEditSession] = useState<CanvasEditSession | null>(null);
   const [removeWhiteSession, setRemoveWhiteSession] = useState<RemoveWhiteAdjustSession | null>(null);
   const [removeWhitePreviewTick, setRemoveWhitePreviewTick] = useState(0);
@@ -1655,12 +1658,18 @@ export const ImageEditorPage: React.FC = () => {
         rect: { ...rect },
         initialRect: { ...rect },
         imageZoom: 1,
+        maskShape: 'rect',
+        cornerRadius: 40,
       });
     },
     [objects, message, closeZoomBlurDiscardPreview, exitLamaEraseSession]
   );
 
-  const cancelImageCrop = useCallback(() => setImageCropSession(null), []);
+  const cancelImageCrop = useCallback(() => {
+    imageCropApplyGenRef.current += 1;
+    setImageCropApplying(false);
+    setImageCropSession(null);
+  }, []);
 
   const openCanvasEdit = useCallback(() => {
     closeZoomBlurDiscardPreview();
@@ -1700,27 +1709,72 @@ export const ImageEditorPage: React.FC = () => {
   }, [canvasEditSession, message, recordHistory]);
 
   const applyImageCrop = useCallback(() => {
-    if (!imageCropSession) return;
+    if (!imageCropSession || imageCropApplying) return;
     const sess = imageCropSession;
-    if (cropDocRectsApproxEqual(sess.rect, sess.initialRect)) {
+    const shape = sess.maskShape ?? 'rect';
+    const cornerRadius = sess.cornerRadius ?? 0;
+    const needsAlpha = shape === 'circle' || (shape === 'round' && cornerRadius > 0);
+    if (!needsAlpha && cropDocRectsApproxEqual(sess.rect, sess.initialRect)) {
       setImageCropSession(null);
       return;
     }
-    recordHistory();
-    setObjects((prev) => {
-      const o = prev.find((x) => x.id === sess.objectId);
-      if (!o || o.type !== 'image' || !o.naturalW || !o.naturalH) return prev;
-      const F = getFullImageDisplayFrameInDoc(o);
-      const Fz = applyZoomAroundCenter(F, sess.imageZoom);
-      const sourceCrop = mapDocCropRectToSourceCrop(sess.rect, Fz, o.naturalW, o.naturalH);
-      const { x: rx, y: ry, w: rw, h: rh } = sess.rect;
-      return prev.map((p) =>
-        p.id === o.id ? { ...p, x: rx, y: ry, width: Math.max(1, rw), height: Math.max(1, rh), sourceCrop } : p
+    const o = objects.find((x) => x.id === sess.objectId);
+    if (!o || o.type !== 'image' || !o.naturalW || !o.naturalH) {
+      setImageCropSession(null);
+      return;
+    }
+    const F = getFullImageDisplayFrameInDoc(o);
+    const Fz = applyZoomAroundCenter(F, sess.imageZoom);
+    const sourceCrop = mapDocCropRectToSourceCrop(sess.rect, Fz, o.naturalW, o.naturalH);
+    const { x: rx, y: ry, w: rw, h: rh } = sess.rect;
+    const geom = { x: rx, y: ry, width: Math.max(1, rw), height: Math.max(1, rh) };
+    if (!needsAlpha) {
+      recordHistory();
+      setObjects((prev) =>
+        prev.map((p) => (p.id === o.id ? { ...p, ...geom, sourceCrop } : p))
       );
-    });
-    setImageCropSession(null);
-    message.success('已应用裁切');
-  }, [imageCropSession, message, recordHistory]);
+      setImageCropSession(null);
+      message.success('已应用裁切');
+      return;
+    }
+    const gen = imageCropApplyGenRef.current;
+    const objectId = o.id;
+    const src = o.src;
+    setImageCropApplying(true);
+    void (async () => {
+      try {
+        const rendered = await renderShapedCropDataUrl(
+          src,
+          sourceCrop,
+          shape === 'circle' ? 'circle' : 'round',
+          cornerRadius
+        );
+        if (imageCropApplyGenRef.current !== gen) return;
+        recordHistory();
+        setObjects((prev) =>
+          prev.map((p) =>
+            p.id === objectId && p.type === 'image'
+              ? {
+                  ...p,
+                  ...geom,
+                  src: rendered.dataUrl,
+                  sourceCrop: undefined,
+                  naturalW: rendered.width,
+                  naturalH: rendered.height,
+                }
+              : p
+          )
+        );
+        setImageCropSession(null);
+        message.success('已应用裁切');
+      } catch {
+        if (imageCropApplyGenRef.current !== gen) return;
+        message.error('裁切失败');
+      } finally {
+        if (imageCropApplyGenRef.current === gen) setImageCropApplying(false);
+      }
+    })();
+  }, [imageCropSession, imageCropApplying, objects, message, recordHistory]);
 
   const onZoomSelect = useCallback((v: string) => {
     if (v === 'fit') {
@@ -2992,6 +3046,7 @@ export const ImageEditorPage: React.FC = () => {
                   onSessionChange={setImageCropSession}
                   onDone={applyImageCrop}
                   onCancel={cancelImageCrop}
+                  applying={imageCropApplying}
                 />
               ) : null}
               {canvasEditSession && !imageCropSession ? (

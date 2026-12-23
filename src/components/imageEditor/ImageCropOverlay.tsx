@@ -1,11 +1,14 @@
 /**
  * 图片裁切模式：裁切区外半透明白色遮盖 + 虚线框与调节手柄 + 底部工具栏
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Slider, Space, Tooltip } from 'antd';
-import { CheckOutlined, PictureOutlined, ExpandOutlined } from '@ant-design/icons';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Button, Select, Slider, Space } from 'antd';
+import { CheckOutlined } from '@ant-design/icons';
 
 export type CropDocRect = { x: number; y: number; w: number; h: number };
+
+/** rect=矩形；circle=椭圆（铺满选取框）；round=圆角矩形 */
+export type CropMaskShape = 'rect' | 'circle' | 'round';
 
 export type ImageCropSession = {
   objectId: string;
@@ -14,6 +17,10 @@ export type ImageCropSession = {
   /** 进入裁切模式时的初始框；与 rect 一致时点「完成」不缩小图层 */
   initialRect: CropDocRect;
   imageZoom: number;
+  /** 遮罩形状 */
+  maskShape: CropMaskShape;
+  /** 圆角程度 0–100；100 为短边的一半 */
+  cornerRadius: number;
 };
 
 export function docRectToScreenPx(
@@ -60,6 +67,69 @@ type HandleKind =
 
 const MIN_CROP_DOC = 16;
 
+/** 四角手柄 + Shift：以对角为锚，沿原宽高比射线等比缩放，并限制在图片范围内 */
+function uniformCornerResize(
+  kind: 'nw' | 'ne' | 'se' | 'sw',
+  r0: CropDocRect,
+  dx: number,
+  dy: number,
+  bounds: CropDocRect
+): CropDocRect {
+  const anchor =
+    kind === 'se'
+      ? { x: r0.x, y: r0.y }
+      : kind === 'sw'
+        ? { x: r0.x + r0.w, y: r0.y }
+        : kind === 'ne'
+          ? { x: r0.x, y: r0.y + r0.h }
+          : { x: r0.x + r0.w, y: r0.y + r0.h };
+  const corner =
+    kind === 'nw'
+      ? { x: r0.x, y: r0.y }
+      : kind === 'ne'
+        ? { x: r0.x + r0.w, y: r0.y }
+        : kind === 'se'
+          ? { x: r0.x + r0.w, y: r0.y + r0.h }
+          : { x: r0.x, y: r0.y + r0.h };
+  const ux = corner.x - anchor.x;
+  const uy = corner.y - anchor.y;
+  const denom = ux * ux + uy * uy;
+  let t = denom > 1e-8 ? ((ux + dx) * ux + (uy + dy) * uy) / denom : 1;
+
+  const bx0 = bounds.x;
+  const by0 = bounds.y;
+  const bx1 = bounds.x + bounds.w;
+  const by1 = bounds.y + bounds.h;
+  let maxW = r0.w;
+  let maxH = r0.h;
+  if (kind === 'se') {
+    maxW = bx1 - anchor.x;
+    maxH = by1 - anchor.y;
+  } else if (kind === 'sw') {
+    maxW = anchor.x - bx0;
+    maxH = by1 - anchor.y;
+  } else if (kind === 'ne') {
+    maxW = bx1 - anchor.x;
+    maxH = anchor.y - by0;
+  } else {
+    maxW = anchor.x - bx0;
+    maxH = anchor.y - by0;
+  }
+  const maxT = Math.min(maxW / r0.w, maxH / r0.h);
+  const minT = Math.max(MIN_CROP_DOC / r0.w, MIN_CROP_DOC / r0.h);
+  if (Number.isFinite(maxT) && maxT > 0) t = Math.min(t, maxT);
+  if (Number.isFinite(maxT) && maxT > 0 && maxT < minT) t = maxT;
+  else t = Math.max(t, minT);
+  if (!Number.isFinite(t) || t <= 0) t = 1;
+
+  const w = r0.w * t;
+  const h = r0.h * t;
+  if (kind === 'se') return { x: anchor.x, y: anchor.y, w, h };
+  if (kind === 'sw') return { x: anchor.x - w, y: anchor.y, w, h };
+  if (kind === 'ne') return { x: anchor.x, y: anchor.y - h, w, h };
+  return { x: anchor.x - w, y: anchor.y - h, w, h };
+}
+
 export interface ImageCropOverlayProps {
   session: ImageCropSession;
   /** 图片在文档中的轴对齐外框（用于约束裁切框与 move） */
@@ -70,6 +140,7 @@ export interface ImageCropOverlayProps {
   onSessionChange: (s: ImageCropSession) => void;
   onDone: () => void;
   onCancel: () => void;
+  applying?: boolean;
 }
 
 /** 将裁切矩形限制在图片外接框 b 内；到边缘后不再随指针越过边界（含缩放手柄） */
@@ -115,7 +186,9 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
   onSessionChange,
   onDone,
   onCancel,
+  applying = false,
 }) => {
+  const maskDomId = useId().replace(/:/g, '');
   const dragRef = useRef<{ kind: HandleKind; startClient: { x: number; y: number }; startRect: CropDocRect } | null>(null);
   const sessionRef = useRef(session);
   sessionRef.current = session;
@@ -130,7 +203,12 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
     (kind: HandleKind) => (e: React.PointerEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      ;(e.target as HTMLElement).setPointerCapture(e.pointerId);
+      const captureEl = e.target as HTMLElement;
+      try {
+        captureEl.setPointerCapture(e.pointerId);
+      } catch {
+        /* 指针未处于按下态时忽略 */
+      }
       dragRef.current = {
         kind,
         startClient: { x: e.clientX, y: e.clientY },
@@ -153,6 +231,11 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
       let w = r0.w;
       let h = r0.h;
       const k = d.kind;
+      if (e.shiftKey && (k === 'nw' || k === 'ne' || k === 'se' || k === 'sw')) {
+        const next = uniformCornerResize(k, r0, dxDoc, dyDoc, b);
+        onSessionChange({ ...sessionRef.current, rect: next });
+        return;
+      }
       if (k === 'move') {
         x = r0.x + dxDoc;
         y = r0.y + dyDoc;
@@ -202,22 +285,53 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel();
+      if (e.key !== 'Escape' || applying) return;
+      // 形状下拉展开时，Escape 只收起菜单
+      if (document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')) return;
+      onCancel();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
-
-  const stripStyle = (partial: React.CSSProperties): React.CSSProperties => ({
-    position: 'absolute',
-    boxSizing: 'border-box',
-    background: 'rgba(255,255,255,0.42)',
-    pointerEvents: 'auto',
-    ...partial,
-  });
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onCancel, applying]);
 
   const { left: L, top: T, width: W, height: H } = screen;
-  const padBottom = 108;
+  const maskShape = session.maskShape ?? 'rect';
+  const radiusPx =
+    maskShape === 'round'
+      ? (Math.max(0, Math.min(100, session.cornerRadius ?? 0)) / 100) *
+        (Math.min(Math.max(0, W), Math.max(0, H)) / 2)
+      : 0;
+  const maskId = `yiman-crop-hole-${maskDomId}`;
+
+  const holeShape = (fill: string, dashed: boolean) => {
+    const stroke = dashed
+      ? { stroke: 'rgba(255,255,255,0.95)', strokeWidth: 2, strokeDasharray: '7 5' }
+      : { stroke: 'none', strokeWidth: 0 };
+    if (maskShape === 'circle') {
+      return (
+        <ellipse
+          cx={L + W / 2}
+          cy={T + H / 2}
+          rx={Math.max(0, W / 2)}
+          ry={Math.max(0, H / 2)}
+          fill={fill}
+          {...stroke}
+        />
+      );
+    }
+    return (
+      <rect
+        x={L}
+        y={T}
+        width={Math.max(0, W)}
+        height={Math.max(0, H)}
+        rx={radiusPx}
+        ry={radiusPx}
+        fill={fill}
+        {...stroke}
+      />
+    );
+  };
 
   const handleSize = 10;
   const handleOffset = -handleSize / 2;
@@ -247,11 +361,41 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
           pointerEvents: 'none',
         }}
       >
-        {/* 四边半透明遮盖（镂空裁切区） */}
-        <div style={stripStyle({ left: 0, top: 0, right: 0, height: Math.max(0, T) })} />
-        <div style={stripStyle({ left: 0, top: T + H, right: 0, bottom: padBottom })} />
-        <div style={stripStyle({ left: 0, top: T, width: Math.max(0, L), height: H })} />
-        <div style={stripStyle({ left: L + W, top: T, right: 0, height: H })} />
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 1,
+            pointerEvents: 'auto',
+          }}
+        />
+        <svg
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            zIndex: 2,
+            pointerEvents: 'none',
+            overflow: 'visible',
+          }}
+        >
+          <defs>
+            <mask id={maskId} maskUnits="userSpaceOnUse">
+              <rect x="-4000" y="-4000" width="12000" height="12000" fill="#fff" />
+              {holeShape('#000', false)}
+            </mask>
+          </defs>
+          <rect
+            x="0"
+            y="0"
+            width="100%"
+            height="100%"
+            fill="rgba(255,255,255,0.42)"
+            mask={`url(#${maskId})`}
+          />
+          {holeShape('none', true)}
+        </svg>
 
         <div
           onPointerDown={onPointerDown('move')}
@@ -261,12 +405,10 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
             top: T,
             width: W,
             height: H,
-            border: '2px dashed rgba(255,255,255,0.95)',
-            borderRadius: 2,
             boxSizing: 'border-box',
             pointerEvents: 'auto',
             cursor: 'move',
-            zIndex: 2,
+            zIndex: 3,
             background: 'transparent',
           }}
         />
@@ -301,28 +443,48 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
         }}
       >
         <Space orientation="vertical" style={{ width: '100%' }} size="middle">
-          {/* <Space size="large" style={{ width: '100%', justifyContent: 'center' }}>
-            <Tooltip title="裁切区域">
-              <ExpandOutlined style={{ color: 'rgba(255,255,255,0.65)', fontSize: 18 }} />
-            </Tooltip>
-            <Tooltip title="当前图层为图片">
-              <PictureOutlined style={{ color: '#1777ff', fontSize: 18 }} />
-            </Tooltip>
-          </Space> */}
+          <div style={{ padding: '0 8px' }}>
+            <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', marginBottom: 6 }}>遮罩形状</div>
+            <Select
+              style={{ width: '100%' }}
+              value={maskShape}
+              disabled={applying}
+              options={[
+                { value: 'rect', label: '矩形' },
+                { value: 'circle', label: '圆形' },
+                { value: 'round', label: '圆角' },
+              ]}
+              onChange={(next: CropMaskShape) => onSessionChange({ ...session, maskShape: next })}
+            />
+          </div>
+          {maskShape === 'round' ? (
+            <div style={{ padding: '0 8px' }}>
+              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', marginBottom: 6 }}>圆角程度</div>
+              <Slider
+                min={0}
+                max={100}
+                value={session.cornerRadius ?? 0}
+                disabled={applying}
+                onChange={(cornerRadius) => onSessionChange({ ...session, cornerRadius })}
+                tooltip={{ formatter: (v) => `${Math.round(v ?? 0)}` }}
+              />
+            </div>
+          ) : null}
           <div style={{ padding: '0 8px' }}>
             <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', marginBottom: 6 }}>调整图像的缩放比例</div>
             <Slider
               min={0.35}
               max={2.2}
               step={0.05}
+              disabled={applying}
               value={session.imageZoom}
               onChange={(imageZoom) => onSessionChange({ ...session, imageZoom })}
               tooltip={{ formatter: (v) => `${Math.round((v ?? 1) * 100)}%` }}
             />
           </div>
           <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
-            <Button onClick={onCancel}>取消</Button>
-            <Button type="primary" icon={<CheckOutlined />} onClick={onDone}>
+            <Button disabled={applying} onClick={onCancel}>取消</Button>
+            <Button type="primary" icon={<CheckOutlined />} loading={applying} onClick={onDone}>
               完成
             </Button>
           </Space>

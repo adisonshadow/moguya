@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { initAppDb } from './db';
 import { loadAISettings, saveAISettings, type AISettings } from './settings';
 import { readImageFileForEditor } from './imageEditorImport';
+import { getLastDialogDir, rememberDialogDir, resolveSaveDefaultPath } from './dialogState';
 import { matteImageForContour } from './spriteOnnxService';
 import { ensureLamaCleanerRunning, openLamaCleanerInstallTerminal } from './lamaCleanerHost';
 import { getSystemFonts, getSystemFontFaces } from './fontService';
@@ -92,8 +93,10 @@ const AIMODEL_PORT = 19815;
 async function startAiModelServer(): Promise<void> {
   try {
     const serverScript = path.join(__dirname, '../ai-server/index.js');
-    // 打包后 __dirname 在 asar 内：不能把 asar 路径当作 spawn cwd（会 ENOTDIR），
-    // 也不要用系统 node 去跑 asar 里的脚本。
+    // 打包后 __dirname 在 asar 内。实测：ELECTRON_RUN_AS_NODE 模式下 Electron 仍支持 asar，
+    // 用 asar 虚拟路径启动脚本时 node_modules 解析正常（sharp 及其原生依赖都能加载）；
+    // 反过来，从 app.asar.unpacked 实体路径启动会因为找不到 asar 内的 node_modules 而失败。
+    // 注意 asar 路径不能当 spawn 的 cwd（会 ENOTDIR），所以 cwd 固定用 resourcesPath。
     const useNodeServer = !app.isPackaged && fs.existsSync(serverScript);
     const spawnCwd = app.isPackaged ? process.resourcesPath : path.join(__dirname, '../../');
     const env: Record<string, string> = { ...process.env, AIMODEL_PORT: String(AIMODEL_PORT) };
@@ -105,7 +108,7 @@ async function startAiModelServer(): Promise<void> {
         cwd: spawnCwd,
       });
     } else if (fs.existsSync(serverScript)) {
-      // 打包：用 Electron 二进制以 Node 模式跑 ai-server
+      // 打包：用 Electron 二进制以 Node 模式跑 asar 内的 ai-server
       aiModelServerProcess = spawn(process.execPath, [serverScript], {
         stdio: ['ignore', 'inherit', 'inherit'],
         env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
@@ -170,9 +173,12 @@ function registerIpc(): void {
   ipcMain.handle('app:dialog:openDirectory', async () => {
     const win = BrowserWindow.getFocusedWindow() || mainWindow;
     const r = await dialog.showOpenDialog(win!, {
+      defaultPath: getLastDialogDir('openDirectory'),
       properties: ['openDirectory', 'createDirectory'],
     });
-    return r.canceled ? null : r.filePaths[0] ?? null;
+    if (r.canceled || !r.filePaths[0]) return null;
+    rememberDialogDir('openDirectory', r.filePaths[0]);
+    return r.filePaths[0];
   });
 
   ipcMain.handle(
@@ -200,8 +206,14 @@ function registerIpc(): void {
           ],
         },
       ];
-      const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters });
-      return r.canceled ? null : r.filePaths[0] ?? null;
+      const r = await dialog.showOpenDialog(win!, {
+        defaultPath: getLastDialogDir('openFile'),
+        properties: ['openFile'],
+        filters,
+      });
+      if (r.canceled || !r.filePaths[0]) return null;
+      rememberDialogDir('openFile', path.dirname(r.filePaths[0]));
+      return r.filePaths[0];
     },
   );
 
@@ -209,11 +221,14 @@ function registerIpc(): void {
     'app:dialog:saveFile',
     async (_, options?: { defaultPath?: string; filters?: { name: string; extensions: string[] }[] }) => {
       const win = BrowserWindow.getFocusedWindow() || mainWindow;
+      const lastDir = getLastDialogDir('saveFile');
       const r = await dialog.showSaveDialog(win!, {
-        defaultPath: options?.defaultPath,
+        defaultPath: resolveSaveDefaultPath(options?.defaultPath, lastDir),
         filters: options?.filters ?? [{ name: '图片', extensions: ['png', 'jpg', 'webp', 'svg', 'pdf'] }],
       });
-      return r.canceled ? null : r.filePath ?? null;
+      if (r.canceled || !r.filePath) return null;
+      rememberDialogDir('saveFile', path.dirname(r.filePath));
+      return r.filePath;
     },
   );
 

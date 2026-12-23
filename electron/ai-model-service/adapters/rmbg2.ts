@@ -5,15 +5,11 @@
  */
 import path from 'node:path';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import * as ort from 'onnxruntime-node';
 import type { MattingAdapter, MattingInput, MattingResult } from '../types';
 import { mattingError, MattingErrorCode } from '../types';
 import { preprocessImageNet, maskToRgba, sigmoidToMask } from '../base';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const MODELS_DIR = path.join(__dirname, '../../electron/models');
-const MODELS_DIR_ALT = path.join(__dirname, '../models');
+import { MODELS_DIR, MODELS_DIR_ALT } from '../modelsDir';
 
 const INPUT_SIZE = 1024;
 /** 优先 fp32（CPU 兼容性好）；fp16 在 CPU 上易触发 InsertedPrecisionFreeCast 等图优化错误 */

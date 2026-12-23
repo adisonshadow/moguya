@@ -10,7 +10,7 @@ import { loadAISettings } from './settings';
 import { volcengineMatting } from './volcengineMattingService';
 import { mattePngWithOpenAiCompatibleImageEdits } from './openAiImageMattingService';
 
-export type MattingModel = 'rvm' | 'birefnet' | 'mvanet' | 'u2netp' | 'rmbg2'; // 'background-removal'
+export type MattingModel = 'rvm' | 'birefnet' | 'mvanet' | 'u2netp' | 'rmbg2' | 'background-removal';
 
 /**
  * 对单张图片执行抠图，供轮廓网格生成 / 编辑器 standalone 抠图使用
@@ -63,7 +63,14 @@ export async function matteImageForContour(
       return { ok: true, dataUrl: `data:image/png;base64,${base64}` };
     }
 
-    const { data, info } = await image
+    // 本地 ONNX 抠图：先把长边缩到 <= 2048 再推理，mask 再放大回原尺寸。
+    // 直接送 4000px+ 原图会传输几十 MB、单次耗时可达 1 分钟，且期间 AI 服务会阻塞健康检查。
+    const MAX_MATTING_SIDE = 2048;
+    const scale = Math.min(1, MAX_MATTING_SIDE / Math.max(w, h));
+    const sendW = Math.max(1, Math.round(w * scale));
+    const sendH = Math.max(1, Math.round(h * scale));
+    const sendImage = scale < 1 ? sharp(fullPath).resize(sendW, sendH, { fit: 'fill' }) : image;
+    const { data, info } = await sendImage
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true });
@@ -82,8 +89,18 @@ export async function matteImageForContour(
       return { ok: false, error: msg };
     }
 
-    const pngBuffer = await sharp(res.rgba, {
-      raw: { width: info.width, height: info.height, channels: 4, premultiplied: false },
+    const rgbaFull =
+      info.width === w && info.height === h
+        ? res.rgba
+        : await sharp(res.rgba, {
+            raw: { width: info.width, height: info.height, channels: 4, premultiplied: false },
+          })
+            .resize(w, h, { fit: 'fill' })
+            .raw()
+            .toBuffer();
+
+    const pngBuffer = await sharp(rgbaFull, {
+      raw: { width: w, height: h, channels: 4, premultiplied: false },
     })
       .png()
       .toBuffer();

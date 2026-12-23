@@ -4,16 +4,12 @@
  */
 import path from 'node:path';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import * as ort from 'onnxruntime-node';
 import type { MattingAdapter, MattingInput, MattingResult } from '../types';
 import { mattingError, MattingErrorCode } from '../types';
 import { imageToTensorRgb } from '../base';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const MODELS_DIR = path.join(__dirname, '../../electron/models');
-const MODELS_DIR_ALT = path.join(__dirname, '../models');
+import { MODELS_DIR, MODELS_DIR_ALT } from '../modelsDir';
 
 const MIN_RVM_DIM = 512;
 const TAG = '抠图';

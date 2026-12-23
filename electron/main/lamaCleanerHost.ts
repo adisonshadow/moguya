@@ -66,13 +66,35 @@ export function getLamaVenvRoot(): string {
   return path.join(resolveLamaBaseDir(), LAMA_VENV_DIR_NAME);
 }
 
-/** PyTorch 缓存目录（与安装脚本一致，避免 ~/.cache/torch 权限异常导致安装/运行失败） */
+/** IOPaint lama 模型在 TORCH_HOME 下的相对路径（torch.hub 的缓存约定） */
+const LAMA_CHECKPOINT_REL = path.join('hub', 'checkpoints', 'big-lama.pt');
+
+function hasLamaCheckpoint(dir: string): boolean {
+  try {
+    return fs.existsSync(path.join(dir, LAMA_CHECKPOINT_REL));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * PyTorch 缓存目录（与安装脚本一致，避免 ~/.cache/torch 权限异常导致安装/运行失败）。
+ *
+ * 关键：优先选择「已存在 big-lama.pt」的目录，即使它当前用户不可写。
+ * 历史安装可能以 root 身份留下 ~/.yiman/torch-cache（目录 755），此时若按「可写」筛选，
+ * 会退回到一个空的 userData 缓存目录，IOPaint 便重新下载 196MB 模型，
+ * 120s 启动等待必然超时——表现为「擦除启动不起来」。读取模型并不需要写权限。
+ */
 function getIopaintTorchHome(): string {
   const candidates = [
     path.join(resolveLamaBaseDir(), 'torch-cache'),
     path.join(app.getPath('userData'), 'yiman', 'torch-cache'),
+    path.join(os.homedir(), '.cache', 'torch'),
     path.join(os.tmpdir(), 'yiman-torch-cache'),
   ];
+  for (const dir of candidates) {
+    if (hasLamaCheckpoint(dir)) return dir;
+  }
   for (const dir of candidates) {
     if (ensureWritableDir(dir)) return dir;
   }
@@ -123,22 +145,31 @@ function iopaintStartDevice(): 'mps' | 'cpu' {
   return 'cpu';
 }
 
-/** 使用 venv 内解释器启动 IOPaint */
-function startLamaDetached(): boolean {
+/** 使用 venv 内解释器启动 IOPaint；返回是否成功以及日志文件路径 */
+function startLamaDetached(): { started: boolean; logFile: string } {
   const py = getLamaVenvPythonExecutable();
-  if (!fs.existsSync(py)) return false;
+  if (!fs.existsSync(py)) return { started: false, logFile: '' };
   const torchHome = getIopaintTorchHome();
   try {
     fs.mkdirSync(torchHome, { recursive: true });
   } catch {
-    /* ignore */
+    /* 已存在的只读缓存也允许使用（仅需读取权重） */
   }
   const host = '127.0.0.1';
   const port = String(LAMA_CLEANER_PORT);
   const dev = iopaintStartDevice();
   const args = ['-m', 'iopaint', 'start', '--host', host, '--port', port, '--model', 'lama', '--device', dev];
-  const c = spawnDetached(py, args, { TORCH_HOME: torchHome });
-  return !!c;
+  const logFile = path.join(app.getPath('userData'), 'yiman', 'logs', 'iopaint.log');
+  try {
+    fs.mkdirSync(path.dirname(logFile), { recursive: true });
+    fs.appendFileSync(
+      logFile,
+      `\n[${new Date().toISOString()}] ${py} ${args.join(' ')} (TORCH_HOME=${torchHome})\n`,
+    );
+  } catch {
+    /* 日志失败不影响启动 */
+  }
+  return { started: !!spawnDetached(py, args, { TORCH_HOME: torchHome }, { logFile }), logFile };
 }
 
 async function waitHealthy(maxWaitMs: number, stepMs = 400): Promise<boolean> {
@@ -176,7 +207,7 @@ export async function ensureLamaCleanerRunning(): Promise<LamaEnsureResult> {
     return { ok: false, needInstall: true };
   }
   const started = startLamaDetached();
-  if (!started) {
+  if (!started.started) {
     return {
       ok: false,
       error: `无法在虚拟环境中启动服务，请检查：${getLamaVenvPythonExecutable()}`,
@@ -186,8 +217,7 @@ export async function ensureLamaCleanerRunning(): Promise<LamaEnsureResult> {
   if (!up) {
     return {
       ok: false,
-      error:
-        '服务未及时响应（首次运行可能需下载模型）。请查看终端或日志，稍后重试。',
+      error: `服务未及时响应（首次运行需下载约 196MB 的 lama 模型）。请稍后重试；启动日志：${started.logFile}`,
     };
   }
   return { ok: true, baseUrl: lamaCleanerBaseUrl() };

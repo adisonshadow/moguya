@@ -5,15 +5,11 @@
  */
 import path from 'node:path';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import * as ort from 'onnxruntime-node';
 import type { MattingAdapter, MattingInput, MattingResult } from '../types';
 import { mattingError, MattingErrorCode } from '../types';
 import { preprocessImageNet, maskToRgba } from '../base';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const MODELS_DIR = path.join(__dirname, '../../electron/models');
-const MODELS_DIR_ALT = path.join(__dirname, '../models');
+import { MODELS_DIR, MODELS_DIR_ALT } from '../modelsDir';
 const MODEL_FILE = 'background-removal.onnx';
 
 const INPUT_H = 1200;

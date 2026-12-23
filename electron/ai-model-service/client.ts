@@ -66,7 +66,8 @@ function httpPost(path: string, body: string): Promise<string> {
       }
     );
     req.on('error', reject);
-    req.setTimeout(120000);
+    // 首次使用需加载 200–500MB 的 ONNX 模型，冷启动可能较久；给足 5 分钟
+    req.setTimeout(300000);
     req.write(body);
     req.end();
   });

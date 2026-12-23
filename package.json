@@ -1,6 +1,6 @@
 {
   "name": "moguya",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "author": "Difang",
@@ -10,6 +10,7 @@
     "dev": "vite",
     "dev:web": "vite --config vite.config.web.ts",
     "build": "vite build && ELECTRON_BUILDER_CACHE=\"$HOME/Library/Caches/electron-builder-user\" electron-builder",
+    "patch:app": "node scripts/patch-app.mjs",
     "typecheck": "tsc --noEmit",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
     "postinstall": "electron-rebuild -f -w better-sqlite3"
@@ -23,6 +24,9 @@
     "files": [
       "dist",
       "dist-electron",
+      "electron/models/**"
+    ],
+    "asarUnpack": [
       "electron/models/**"
     ],
     "mac": {

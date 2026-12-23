@@ -94,3 +94,83 @@ export function mapDocCropRectToSourceCrop(R: CropDocRect, F: CropDocRect, NW: n
 export function getInitialCropDocRectFromLayer(o: { x: number; y: number; width: number; height: number }): CropDocRect {
   return { x: o.x, y: o.y, w: o.width, h: o.height };
 }
+
+function loadHtmlImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    if (!src.startsWith('data:') && !src.startsWith('blob:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('图片加载失败'));
+    img.src = src;
+  });
+}
+
+function traceRoundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  if (radius <= 0) {
+    ctx.rect(x, y, w, h);
+    return;
+  }
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, w, h, radius);
+    return;
+  }
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+/**
+ * 将 sourceCrop 区域按圆形或圆角蒙版栅格为带透明通道的 PNG。
+ * cornerRadiusPercent：0–100，100 表示半径为短边的一半。
+ */
+export async function renderShapedCropDataUrl(
+  src: string,
+  crop: SourceCropRect,
+  shape: 'circle' | 'round',
+  cornerRadiusPercent: number
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  const img = await loadHtmlImage(src);
+  const nw = img.naturalWidth || 1;
+  const nh = img.naturalHeight || 1;
+  let sx = Math.max(0, Math.round(crop.x));
+  let sy = Math.max(0, Math.round(crop.y));
+  let sw = Math.max(1, Math.round(crop.width));
+  let sh = Math.max(1, Math.round(crop.height));
+  sx = Math.min(sx, nw - 1);
+  sy = Math.min(sy, nh - 1);
+  sw = Math.min(sw, nw - sx);
+  sh = Math.min(sh, nh - sy);
+  const canvas = document.createElement('canvas');
+  canvas.width = sw;
+  canvas.height = sh;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('无法创建画布');
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.fillStyle = '#fff';
+  if (shape === 'circle') {
+    ctx.beginPath();
+    ctx.ellipse(sw / 2, sh / 2, sw / 2, sh / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    const pct = Math.max(0, Math.min(100, cornerRadiusPercent));
+    const r = (pct / 100) * (Math.min(sw, sh) / 2);
+    traceRoundRect(ctx, 0, 0, sw, sh, r);
+    ctx.fill();
+  }
+  return { dataUrl: canvas.toDataURL('image/png'), width: sw, height: sh };
+}

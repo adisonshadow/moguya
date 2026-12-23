@@ -53,16 +53,29 @@ export function openMacPipInstallScript(lines: string[], titleComment = 'Yiman p
 export function spawnDetached(
   cmd: string,
   args: string[],
-  envOverride?: Record<string, string | undefined>
+  envOverride?: Record<string, string | undefined>,
+  options?: { logFile?: string }
 ): ChildProcess | null {
+  let logFd: number | null = null;
   try {
     const env =
       envOverride && Object.keys(envOverride).length > 0
         ? { ...process.env, ...Object.fromEntries(Object.entries(envOverride).filter(([, v]) => v != null)) }
         : process.env;
+    // 常驻子进程默认丢弃输出；给了 logFile 时把 stdout/stderr 落到文件，便于排查「启动不起来」
+    let stdio: 'ignore' | ['ignore', number, number] = 'ignore';
+    if (options?.logFile) {
+      try {
+        fs.mkdirSync(path.dirname(options.logFile), { recursive: true });
+        logFd = fs.openSync(options.logFile, 'a');
+        stdio = ['ignore', logFd, logFd];
+      } catch {
+        logFd = null;
+      }
+    }
     const c = spawn(cmd, args, {
       detached: true,
-      stdio: 'ignore',
+      stdio,
       windowsHide: true,
       env,
     });
@@ -70,5 +83,14 @@ export function spawnDetached(
     return c;
   } catch {
     return null;
+  } finally {
+    // 子进程已继承该 fd，父进程可安全关闭自己的副本
+    if (logFd !== null) {
+      try {
+        fs.closeSync(logFd);
+      } catch {
+        /* ignore */
+      }
+    }
   }
 }
