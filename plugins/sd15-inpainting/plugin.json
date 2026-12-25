@@ -1,0 +1,113 @@
+{
+  "id": "sd15-inpainting",
+  "name": "局部重绘 SD 1.5",
+  "version": "1.0.0",
+  "order": 2,
+  "description": "基于 runwayml/stable-diffusion-inpainting（SD 1.5 Inpainting）的经典轻量本地 ComfyUI 插件：只对遮罩区域做局部重绘，资源门槛低，适合处理简单水印与小范围文字/物体。标记：去水印、轻量。",
+  "capability": "remove_watermark",
+  "capabilityLabel": "去水印",
+  "tags": ["去水印", "轻量"],
+  "keywords": ["去水印", "轻量", "SD1.5", "Inpainting", "Stable Diffusion", "局部重绘", "runwayml"],
+  "type": "local-comfyui",
+  "providers": ["comfyui"],
+  "maskRequiredFor": ["comfyui"],
+  "entry": "index.mjs",
+  "workflow": "workflows/sd15-inpainting.api.json",
+  "supportsWorkflowOverride": true,
+  "engines": { "app": ">=0.1.0 <0.2.0", "pluginApi": 1 },
+  "hardware": {
+    "quantization": "fp16",
+    "label": "FP16（SD 1.5 Inpainting 单 Checkpoint）",
+    "minVramGb": 4,
+    "recommendedVramGb": 6,
+    "notes": "单个 SD 1.5 Inpainting Checkpoint（官方 .ckpt 以 fp32 存储，ComfyUI 以 fp16 加载运行）；轻量，4 GB 显存即可运行，6 GB 以上更从容。"
+  },
+  "source": {
+    "modelRepo": "https://huggingface.co/runwayml/stable-diffusion-inpainting",
+    "license": "CreativeML OpenRAIL-M（使用前请阅读原仓库 LICENSE）"
+  },
+  "defaults": {
+    "prompt": "Remove the watermark and reconstruct the background naturally. Keep all other details unchanged.",
+    "negativePrompt": "watermark, text, logo, signature, blurry, low quality, deformed",
+    "preserveSize": true,
+    "brushSize": 48,
+    "steps": 20,
+    "cfg": 7.5,
+    "denoise": 1
+  },
+  "ui": {
+    "imageLayerTool": true,
+    "projectEntry": true,
+    "hideCheckpoint": true
+  },
+  "adjustPanel": {
+    "canvas": {
+      "title": "SD 1.5 Inpainting · 画布调整条",
+      "description": "先在画布上涂抹要重绘的水印/物体区域（必需遮罩），再运行；SD 1.5 Inpainting 只会重绘遮罩及少量扩展区域。",
+      "controls": ["brushSize", "clearMask", "run", "apply", "exit"]
+    },
+    "sidebar": {
+      "title": "SD 1.5 Inpainting · 右侧栏配置",
+      "description": "选择本地 ComfyUI，填写要移除的内容、负向提示词与采样参数；Checkpoint 由插件固定为 sd-v1-5-inpainting.ckpt。",
+      "controls": ["prompt", "negativePrompt", "steps", "cfg", "denoise", "preserveSize"]
+    }
+  },
+  "install": {
+    "kind": "local-comfyui",
+    "models": [
+      {
+        "id": "sd15-inpainting-checkpoint",
+        "name": "Stable Diffusion 1.5 Inpainting 模型（sd-v1-5-inpainting.ckpt）",
+        "kind": "checkpoint",
+        "required": true,
+        "location": "models/checkpoints/sd-v1-5-inpainting.ckpt",
+        "path": "models/checkpoints/sd-v1-5-inpainting.ckpt",
+        "sizeBytes": 4265437280,
+        "sha256": "c6bbc15e3224e6973459ba78de4998b80b50112b0ae5b5c67113d56b4e366b19",
+        "url": "https://huggingface.co/runwayml/stable-diffusion-inpainting/resolve/main/sd-v1-5-inpainting.ckpt",
+        "note": "runwayml/stable-diffusion-inpainting 官方单文件 Checkpoint（fp32 .ckpt，约 3.97 GiB）；ComfyUI 用 CheckpointLoaderSimple 加载，无需拆分 UNet/CLIP/VAE。"
+      }
+    ],
+    "workflow": {
+      "id": "sd15-inpainting-api-workflow",
+      "name": "局部重绘 SD 1.5 · API 工作流",
+      "source": "workflows/sd15-inpainting.api.json",
+      "target": "user/default/workflows/moguya/sd15-inpainting.api.json",
+      "note": "安装时复制到 ComfyUI 的 user/default/workflows/moguya/ 便于查看与复用；插件运行时使用同一份模板。"
+    },
+    "methods": [
+      {
+        "id": "auto-install",
+        "label": "在 ComfyUI 内安装模型与工作流（自动下载）",
+        "where": "local-comfyui",
+        "description": "先填写「本地 ComfyUI → 安装目录」，然后在插件详细配置或画布内「安装检查」中确认缺失项并下载。安装器会校验文件大小与 SHA-256，并复制 API 工作流。",
+        "steps": [
+          "打开「配置 → 本地 ComfyUI」，填写 ComfyUI 安装目录（例如 C:\\ComfyUI）并保存",
+          "回到本插件详细配置 → 安装检查（或画布右侧栏的安装检查），点击「下载并安装缺失文件」并确认体积与位置",
+          "等待 sd-v1-5-inpainting.ckpt 下载校验完成；工作流复制到 user/default/workflows/moguya/",
+          "在 ComfyUI 中刷新模型列表或重启后即可使用；本插件不需要额外安装自定义节点"
+        ]
+      },
+      {
+        "id": "manual-install",
+        "label": "手动准备模型文件（已自行下载）",
+        "where": "comfyui",
+        "description": "已通过 Hugging Face / 镜像 / ModelScope 下载好 sd-v1-5-inpainting.ckpt 时，将其放入 ComfyUI/models/checkpoints/，再点击「检查安装」。",
+        "steps": [
+          "把 sd-v1-5-inpainting.ckpt 放到 ComfyUI/models/checkpoints/（保持文件名一致）",
+          "在 ComfyUI 中重启或刷新 Checkpoint 列表",
+          "回到本插件详细配置点击「检查安装」，确认模型与工作流均已安装",
+          "在画布涂抹水印区域后运行"
+        ]
+      }
+    ],
+    "notes": [
+      "模型来源：https://huggingface.co/runwayml/stable-diffusion-inpainting ，许可 CreativeML OpenRAIL-M；使用或再分发前请阅读原仓库许可。",
+      "安装体积约 3.97 GiB（仅 1 个 Checkpoint），显存占用明显低于 Qwen-Image 2.1 等大模型，适合轻量使用。",
+      "工作流只使用 ComfyUI 核心节点：CheckpointLoaderSimple → LoadImage/LoadImageMask(red) → VAEEncodeForInpaint(grow_mask_by=6) → CLIPTextEncode ×2 → KSampler → VAEDecode → SaveImage；无需 custom_nodes。",
+      "默认参数：20 步、CFG 7.5、dpmpp_2m + karras、denoise 1.0；Checkpoint 固定为 sd-v1-5-inpainting.ckpt，因此界面不提供 Checkpoint 覆盖。",
+      "本插件必须涂抹遮罩（SD Inpainting 只重绘遮罩区域及少量扩展）；适合简单水印、小范围文字/物体，复杂大区域或高分辨率（SD1.5 训练分辨率为 512）效果不如 物体移除 Qwen-Image。",
+      "下载支持 MOGUYA_HF_ENDPOINT 镜像与 hf-mirror 兜底；安装器只写入本地 ComfyUI 的 models/ 与 user/default/workflows/moguya/，不会启动或重启 ComfyUI。"
+    ]
+  }
+}

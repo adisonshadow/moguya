@@ -8,22 +8,50 @@
   color: rgba(255, 255, 255, 0.85);
 }
 
-/* 禁用按钮外包一层，便于 Tooltip 在禁用态仍可触发 */
-.yiman-editor-header-icon-wrap {
-  display: inline-flex;
-  vertical-align: middle;
-  cursor: not-allowed;
-}
-
 .yiman-image-editor-toolbar {
   flex-shrink: 0;
   display: flex;
+  position: relative;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding: 4px 16px;
   /* border-bottom: 1px solid rgba(255, 255, 255, 0.08); */
   background: rgb(44, 44, 44);
+}
+
+.yiman-image-editor-mode-switch {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 图标在 segment 中垂直居中（AntD 默认行高会让 15px SVG 略偏上，此处做视觉校正） */
+.yiman-image-editor-mode-switch .ant-segmented-item-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  height: 100%;
+}
+
+.yiman-image-editor-mode-switch .ant-segmented-item-label > span {
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  transform: translateY(1px);
+}
+
+.yiman-image-editor-mode-switch .ant-btn {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0;
 }
 
 .yiman-image-editor-body {

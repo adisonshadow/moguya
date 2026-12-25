@@ -1,0 +1,30 @@
+{
+  "name": "@local/moguya",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Moguya image editor integration for DeepSeek Harness: MCP tools for hardware, plugins, projects and image generation/editing, plus the bundled `moguya` agent skill.",
+  "license": "MIT",
+  "author": "local",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "skills",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.4 <0.4.0-0"
+  }
+}

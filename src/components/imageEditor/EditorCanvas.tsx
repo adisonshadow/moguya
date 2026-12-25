@@ -113,6 +113,12 @@ export interface EditorCanvasProps {
   canvasEditMode?: boolean;
   /** 移除白底 / 适合画布 / 适合内容 等：禁用图层拖拽与变形框 */
   adjustOverlayLock?: boolean;
+  /** 画布交互模式：select=鼠标选择图层；pan=按住拖拽平移画布（浏览） */
+  interactionMode?: 'select' | 'pan';
+  /** 鼠标中键临时进入/退出平移状态时通知页面（顶栏手形 segment 同步高亮） */
+  onTemporaryPanChange?: (panning: boolean) => void;
+  /** 扩图模式等：隐藏并禁用普通图层选择/变形框，让位于专用画布组件 */
+  disableLayerSelection?: boolean;
   /** 画布编辑时虚线框（文档坐标），用于延伸棋盘格示意范围 */
   canvasEditRect?: CropDocRect | null;
   onImageNaturalSize?: (id: string, naturalW: number, naturalH: number) => void;
@@ -1222,6 +1228,9 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
     imageCropPreviewZoom = 1,
     canvasEditMode = false,
     adjustOverlayLock = false,
+    interactionMode = 'select',
+    onTemporaryPanChange,
+    disableLayerSelection = false,
     canvasEditRect = null,
     onImageNaturalSize,
     cropOverlay,
@@ -1234,6 +1243,22 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
   ref
 ) {
   const layerLocked = canvasEditMode || adjustOverlayLock;
+  const interactionModeRef = useRef(interactionMode);
+  interactionModeRef.current = interactionMode;
+  const onTemporaryPanChangeRef = useRef(onTemporaryPanChange);
+  onTemporaryPanChangeRef.current = onTemporaryPanChange;
+  const onViewPanGestureDeltaRef = useRef(onViewPanGestureDelta);
+  onViewPanGestureDeltaRef.current = onViewPanGestureDelta;
+  const [middlePanning, setMiddlePanning] = useState(false);
+  const [panDragging, setPanDragging] = useState(false);
+  const effectivePanMode = interactionMode === 'pan' || middlePanning;
+  /** 除原有 adjust 锁定外，平移模式 / 扩图模式也阻止普通图层点击与变形框 */
+  const interactionLocked = layerLocked || effectivePanMode || disableLayerSelection;
+  const interactionLockedRef = useRef(interactionLocked);
+  interactionLockedRef.current = interactionLocked;
+  const selectionBlocked = effectivePanMode || disableLayerSelection;
+  const selectionBlockedRef = useRef(selectionBlocked);
+  selectionBlockedRef.current = selectionBlocked;
   const pathVectorEditRef = useRef(pathVectorEdit);
   pathVectorEditRef.current = pathVectorEdit;
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -1395,7 +1420,11 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
     return () => ro?.disconnect();
   }, [resize]);
 
-  /** 触控板：双指滑动平移、Ctrl/⌘+双指捏合缩放；触摸屏：双指捏合 + 拖动 */
+  /**
+   * 鼠标滚轮 / 触控板双指放大缩小（含浏览器 pinch 的 ctrl/meta+wheel）→ 以指针为锚点缩放画布。
+   * 平移浏览改由顶栏手形模式（左键拖拽）或按住鼠标中键拖拽完成。
+   * 触摸屏：双指捏合缩放 + 拖动。
+   */
   useEffect(() => {
     const el = wrapRef.current;
     if (!el || !onViewPanGestureDelta || !onZoomGestureAt) return;
@@ -1417,16 +1446,12 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
       const vh = el.clientHeight;
       if (vw <= 0 || vh <= 0) return;
 
-      const isPinch = e.ctrlKey || e.metaKey;
-      if (isPinch) {
-        e.preventDefault();
-        const raw = 1 - e.deltaY * TRACKPAD_PINCH_DELTA;
-        const factor = Math.min(TRACKPAD_PINCH_HI, Math.max(TRACKPAD_PINCH_LO, raw));
-        onZoomGestureAt(zoomRef.current * factor, sx, sy, vw, vh);
-        return;
-      }
+      // 鼠标中键滚轮 / 触控板双指缩放都走画布缩放（以鼠标位置为锚点）。
+      // ctrlKey/metaKey 仍由浏览器在触控板 pinch 时附带，本分支统一处理，避免触发页面缩放。
       e.preventDefault();
-      onViewPanGestureDelta(-e.deltaX, -e.deltaY);
+      const raw = 1 - e.deltaY * TRACKPAD_PINCH_DELTA;
+      const factor = Math.min(TRACKPAD_PINCH_HI, Math.max(TRACKPAD_PINCH_LO, raw));
+      onZoomGestureAt(zoomRef.current * factor, sx, sy, vw, vh);
     };
 
     type PinchState = { dist: number; midX: number; midY: number };
@@ -1488,10 +1513,109 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
     };
   }, [onViewPanGestureDelta, onZoomGestureAt]);
 
+  /**
+   * 平移浏览：
+   * - 顶栏切到「手形」后，在画布区域按住左键拖拽平移；
+   * - 任何模式下按住鼠标中键，临时进入平移（顶栏手形高亮），松开即退出；
+   * - 使用 pointerdown 捕获，阻止画布对象/选择框收到拖拽起点；平移本身走既有 viewPan 增量。
+   */
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    let dragging = false;
+    let middleActive = false;
+    let pointerId = -1;
+    let lastX = 0;
+    let lastY = 0;
+
+    const isCanvasTarget = (target: EventTarget | null): boolean => {
+      const t = target as HTMLElement | null;
+      if (!t) return false;
+      if (t === el) return true;
+      if (typeof t.closest !== 'function') return false;
+      return (
+        !!t.closest('.konvajs-content') ||
+        !!t.closest('[data-testid="outpaint-frame-overlay"]')
+      );
+    };
+
+    const finish = () => {
+      if (!dragging) return;
+      dragging = false;
+      pointerId = -1;
+      setPanDragging(false);
+      if (middleActive) {
+        middleActive = false;
+        setMiddlePanning(false);
+        onTemporaryPanChangeRef.current?.(false);
+      }
+    };
+
+    const onPointerDown = (ev: PointerEvent) => {
+      if (ev.pointerType === 'touch') return;
+      const middle = ev.button === 1;
+      const handLeft = ev.button === 0 && interactionModeRef.current === 'pan';
+      if (!middle && !handLeft) return;
+      if (layerLockedRef.current || !isCanvasTarget(ev.target)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      dragging = true;
+      middleActive = middle;
+      pointerId = ev.pointerId;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      setPanDragging(true);
+      if (middle) {
+        setMiddlePanning(true);
+        onTemporaryPanChangeRef.current?.(true);
+      }
+      try {
+        el.setPointerCapture(ev.pointerId);
+      } catch {
+        /* ignore */
+      }
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      if (!dragging || ev.pointerId !== pointerId) return;
+      const dx = ev.clientX - lastX;
+      const dy = ev.clientY - lastY;
+      if (!dx && !dy) return;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      onViewPanGestureDeltaRef.current?.(dx, dy);
+    };
+
+    const onPointerUp = (ev: PointerEvent) => {
+      if (!dragging || ev.pointerId !== pointerId) return;
+      finish();
+    };
+
+    const onAuxClick = (ev: MouseEvent) => {
+      if (ev.button === 1) ev.preventDefault();
+    };
+
+    el.addEventListener('pointerdown', onPointerDown, true);
+    el.addEventListener('auxclick', onAuxClick, true);
+    window.addEventListener('pointermove', onPointerMove, true);
+    window.addEventListener('pointerup', onPointerUp, true);
+    window.addEventListener('pointercancel', onPointerUp, true);
+    window.addEventListener('blur', finish);
+    return () => {
+      el.removeEventListener('pointerdown', onPointerDown, true);
+      el.removeEventListener('auxclick', onAuxClick, true);
+      window.removeEventListener('pointermove', onPointerMove, true);
+      window.removeEventListener('pointerup', onPointerUp, true);
+      window.removeEventListener('pointercancel', onPointerUp, true);
+      window.removeEventListener('blur', finish);
+      if (dragging) finish();
+    };
+  }, [interactionMode, onViewPanGestureDelta]);
+
   useEffect(() => {
     const tr = trRef.current;
     if (!tr) return;
-    if (imageCropModeId || layerLocked) {
+    if (imageCropModeId || interactionLocked) {
       tr.nodes([]);
       tr.getLayer()?.batchDraw();
       return;
@@ -1506,7 +1630,7 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
       .filter(Boolean) as Konva.Node[];
     tr.nodes(nodes);
     tr.getLayer()?.batchDraw();
-  }, [selectedIds, objects, imageCropModeId, layerLocked, pathVectorEdit?.objectId]);
+  }, [selectedIds, objects, imageCropModeId, interactionLocked, pathVectorEdit?.objectId]);
 
   const pickObject = useCallback((id: string, shiftKey: boolean) => {
     onSelectChange(shiftKey ? { type: 'toggle', id } : { type: 'set', ids: [id] });
@@ -1567,20 +1691,28 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
         const uniform = Math.min(Math.abs(sx), Math.abs(sy));
         const scaleFont = (fs: number) =>
           Math.max(8, Math.min(200, Math.round(fs * uniform * 10) / 10));
-        const base: EditorObject = {
-          ...obj,
-          x: nx,
-          y: ny,
-          rotation: nrot,
-          width: w,
-          height: h,
-        } as EditorObject;
         if (obj.type === 'text' && obj.fontSizeTracksBox) {
-          (next[idx] as EditorObject) = { ...base, fontSize: scaleFont(obj.fontSize) };
+          next[idx] = {
+            ...obj,
+            x: nx,
+            y: ny,
+            rotation: nrot,
+            width: w,
+            height: h,
+            fontSize: scaleFont(obj.fontSize),
+          };
         } else if (obj.type === 'shape' && obj.shapeTextFontSizeTracksBox) {
-          (next[idx] as EditorObject) = { ...base, shapeTextFontSize: scaleFont(obj.shapeTextFontSize) };
+          next[idx] = {
+            ...obj,
+            x: nx,
+            y: ny,
+            rotation: nrot,
+            width: w,
+            height: h,
+            shapeTextFontSize: scaleFont(obj.shapeTextFontSize),
+          };
         } else {
-          next[idx] = base;
+          next[idx] = { ...obj, x: nx, y: ny, rotation: nrot, width: w, height: h };
         }
       }
       return next;
@@ -1588,7 +1720,7 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
   }, [onObjectsChange]);
 
   const beginMarqueeFromPoint = useCallback((clientX: number, clientY: number) => {
-    if (layerLockedRef.current) return;
+    if (interactionLockedRef.current) return;
     const el = wrapRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
@@ -1611,7 +1743,7 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
       const b = marqRef.current;
       marqRef.current = null;
       setMarqueeUi(null);
-      if (!b || layerLockedRef.current) return;
+      if (!b || interactionLockedRef.current) return;
       const mw = Math.abs(b.x1 - b.x0);
       const mh = Math.abs(b.y1 - b.y0);
       if (mw < 5 && mh < 5) {
@@ -1708,8 +1840,13 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
       ref={wrapRef}
       className="yiman-image-editor-canvas-wrap"
       data-yiman-canvas-wrap=""
+      data-interaction-mode={effectivePanMode ? 'pan' : 'select'}
+      data-layer-selection={selectionBlocked ? 'off' : 'on'}
+      style={{
+        cursor: effectivePanMode ? (panDragging ? 'grabbing' : 'grab') : undefined,
+      }}
       onDragOverCapture={(e) => {
-        if (layerLocked || !onDropImageFiles) return;
+        if (layerLocked || selectionBlocked || !onDropImageFiles) return;
         const dt = e.dataTransfer;
         const hasFiles =
           dt.types.includes('Files') ||
@@ -1720,7 +1857,7 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
         e.dataTransfer.dropEffect = 'copy';
       }}
       onDropCapture={(e) => {
-        if (layerLocked || !onDropImageFiles) return;
+        if (layerLocked || selectionBlocked || !onDropImageFiles) return;
         const files = e.dataTransfer.files;
         if (!files?.length) return;
         const imageFiles = Array.from(files).filter(
@@ -1744,7 +1881,7 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
         width={size.w}
         height={size.h}
         onMouseDown={(e) => {
-          if (layerLocked) return;
+          if (layerLocked || selectionBlocked) return;
           const stage = e.target.getStage();
           if (!stage || e.target !== stage) return;
           beginMarqueeFromPoint(e.evt.clientX, e.evt.clientY);
@@ -1773,7 +1910,7 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
               height={docHeight}
               fill={docBackgroundToKonvaFill(docBackgroundColor)}
               onMouseDown={(e) => {
-                if (layerLocked) return;
+                if (layerLocked || selectionBlocked) return;
                 e.cancelBubble = true;
                 beginMarqueeFromPoint(e.evt.clientX, e.evt.clientY);
               }}
@@ -1792,7 +1929,7 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
                     dragSnap={dragSnap}
                     cropMode={imageCropModeId === obj.id}
                     cropPreviewZoom={imageCropPreviewZoom}
-                    layerLocked={layerLocked}
+                    layerLocked={layerLocked || selectionBlocked}
                     onImageNaturalSize={onImageNaturalSize}
                   />
                 );
@@ -1804,7 +1941,7 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
                     onContextMenuObject={onContextMenuObject}
                     registerNode={registerNode}
                     dragSnap={dragSnap}
-                    layerLocked={layerLocked}
+                    layerLocked={layerLocked || selectionBlocked}
                     frostedSceneKey={frostedSceneKey}
                     fontFaces={fontFaces}
                   />
@@ -1817,7 +1954,7 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
                     onContextMenuObject={onContextMenuObject}
                     registerNode={registerNode}
                     dragSnap={dragSnap}
-                    layerLocked={layerLocked}
+                    layerLocked={layerLocked || selectionBlocked}
                     vectorEditLock={pathVectorEdit?.objectId === obj.id}
                     simplifyPreviewDim={pathSimplifyDimPathId === obj.id}
                   />
@@ -1830,12 +1967,12 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
                     onContextMenuObject={onContextMenuObject}
                     registerNode={registerNode}
                     dragSnap={dragSnap}
-                    layerLocked={layerLocked}
+                    layerLocked={layerLocked || selectionBlocked}
                     fontFaces={fontFaces}
                   />
                 );
               return (
-                <Group key={obj.id} visible={shown} listening={shown}>
+                <Group key={obj.id} visible={shown} listening={shown && !selectionBlocked}>
                   {inner}
                 </Group>
               );

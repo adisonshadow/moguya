@@ -3,6 +3,7 @@ node_modules/
 
 # Build outputs
 dist/
+dist-web/
 dist-electron/
 release/
 *.dmg
@@ -21,6 +22,9 @@ release/
 
 # Logs & caches
 *.log
+.moguya-data/
+test-results/
+playwright-report/
 npm-debug.log*
 pnpm-debug.log*
 yarn-debug.log*

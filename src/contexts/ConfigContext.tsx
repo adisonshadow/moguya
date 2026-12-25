@@ -1,7 +1,6 @@
 /**
  * 配置订阅上下文（精简版，剥离自芝绘 src/contexts/ConfigContext.tsx）
- * 蘑菇鸭只保留 useConfigSubscribe：加载 AI 设置（模型列表），供抠图面板使用。
- * 已移除 Settings Modal、novel 工作目录、AIChat expert registry、MCP bridge。
+ * 加载 AI 设置（大模型 API + ComfyUI 连接），供抠图面板与图像插件使用。
  */
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { AISettings } from '@/types/settings';

@@ -202,7 +202,7 @@ function edgesToVertices(start: Point, edges: Edge[], closed: boolean): PathVert
   return verts;
 }
 
-function verticesToEdges(verts: PathVertex[], closed: boolean): Edge[] | null {
+function verticesToEdges(verts: PathVertex[], _closed: boolean): Edge[] | null {
   const n = verts.length;
   if (n < 2) return [];
   const edges: Edge[] = [];

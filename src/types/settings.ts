@@ -1,8 +1,14 @@
 /**
- * AI 模型配置类型（精简版，剥离自芝绘 src/types/settings.ts）
- * 蘑菇鸭仅保留图片编辑器/抠图所需：模型列表 + AI 抠图配置。
- * 已移除 Skill / MCP Connector / 本地 TTS / 有声书等无关类型（它们依赖 AIChat 子树）。
+ * AI 模型配置类型。
+ *
+ * 图像类 AI 操作只允许两类推理来源：
+ *   - `llm`：OpenAI 兼容的大模型 API（`models` 中的配置，按能力 tag 选择）
+ *   - `comfyui`：ComfyUI HTTP API（`comfyuiConfigs` 中的连接）
+ * 插件（plugins/*）通过能力 tag 选择可用的模型/连接。
  */
+
+/** OpenAI 兼容图像编辑接口协议：Images API（/images/edits）或 Chat Completions（多模态返回图片） */
+export type ImageApiProtocol = 'openai-images' | 'openai-chat';
 
 export interface AIModelConfig {
   id: string;
@@ -23,20 +29,81 @@ export interface AIModelConfig {
   /** 本地部署：可无密钥，请求不带 Authorization */
   isLocal?: boolean;
   minimaxGroupId?: string;
+  /**
+   * 图像编辑接口协议。缺省为 `openai-images`（OpenAI Images Edits 兼容接口）。
+   * 部分模型只支持多模态 Chat 返回图片（例如 Gemini 兼容网关），可切换为 `openai-chat`。
+   */
+  protocol?: ImageApiProtocol;
 }
 
-/** AI 抠图服务提供商 */
-export type AIMattingProvider = 'volcengine';
-
-/** 单条 AI 抠图配置 */
-export interface AIMattingConfig {
+/** ComfyUI 连接配置（图像操作通过 ComfyUI HTTP API 执行） */
+export interface ComfyUIConfig {
   id: string;
   name?: string;
-  provider: AIMattingProvider;
-  accessKeyId: string;
-  secretAccessKey: string;
-  region?: string;
+  /** 例如 http://127.0.0.1:8188（可带 /api 前缀） */
+  baseUrl: string;
+  /** 远程 ComfyUI / Comfy Cloud 才需要；不要写进日志 */
+  apiKey?: string;
   enabled?: boolean;
+  /** 默认 Checkpoint 名称；留空时自动使用 ComfyUI 返回的第一个 Checkpoint */
+  defaultCheckpoint?: string;
+}
+
+/** 本地 ComfyUI 配置（设置 → 本地 ComfyUI；供“本地 ComfyUI”类型插件使用） */
+export interface LocalComfyuiConfig {
+  enabled: boolean;
+  /** 例如 http://127.0.0.1:8188 */
+  baseUrl: string;
+  apiKey?: string;
+  /** 默认 Checkpoint；留空时自动使用 ComfyUI 第一个 Checkpoint */
+  defaultCheckpoint?: string;
+  /** 可选：ComfyUI 安装目录，仅用于安装信息/模型路径提示 */
+  installDir?: string;
+}
+
+/** 本地 ComfyUI 安装目录即时检查结果 */
+export interface ComfyuiInstallDirCheck {
+  ok: boolean;
+  installDir: string;
+  exists: boolean;
+  isDirectory: boolean;
+  isComfyUi: boolean;
+  markers: {
+    mainPy?: boolean;
+    nodesPy?: boolean;
+    comfyDir?: boolean;
+    modelsDir?: boolean;
+    customNodesDir?: boolean;
+    userDir?: boolean;
+  };
+  reason: string;
+}
+
+/** 单个插件的用户配置（settings.pluginSettings[pluginId]） */
+export interface PluginUserConfig {
+  /** 是否启用（默认 true；与宿主版本不兼容时始终不可用） */
+  enabled?: boolean;
+  /** llm 类型插件选择的大模型 API id */
+  llmModelId?: string;
+  /** comfyui 类型插件选择的（远程）ComfyUI 连接 id */
+  comfyuiConfigId?: string;
+  /** 默认提示词（留空用插件 manifest 默认值） */
+  prompt?: string;
+  negativePrompt?: string;
+  /** ComfyUI 参数覆盖 */
+  checkpoint?: string;
+  steps?: number;
+  cfg?: number;
+  denoise?: number;
+  /** 自定义工作流 JSON 覆盖 */
+  workflow?: string;
+  preserveSize?: boolean;
+  /** 画笔大小（画布调整条默认） */
+  brushSize?: number;
+  /** 是否显示画布上的 adjust 调整条（默认 true） */
+  showCanvasAdjustBar?: boolean;
+  /** 是否启用右侧栏配置（默认 true） */
+  showSidebarConfig?: boolean;
 }
 
 export interface CapabilityTag {
@@ -57,8 +124,12 @@ export const CAPABILITY_TAGS: CapabilityTag[] = [
 
 export interface AISettings {
   models: AIModelConfig[];
-  /** AI 抠图配置列表（与模型配置分离，因抠图服务非 OpenAI 协议） */
-  aiMattingConfigs?: AIMattingConfig[];
+  /** ComfyUI 连接列表；图像插件可通过 ComfyUI HTTP API 执行工作流 */
+  comfyuiConfigs?: ComfyUIConfig[];
+  /** 本地 ComfyUI（设置 → 本地 ComfyUI） */
+  localComfyui?: LocalComfyuiConfig;
+  /** 各插件启用状态与详细配置：pluginId → PluginUserConfig */
+  pluginSettings?: Record<string, PluginUserConfig>;
   /** 新建项目时本地目录默认父路径（可选） */
   defaultProjectRoot?: string;
   /** 画布视口尺寸变化时自动按画布适配缩放 */

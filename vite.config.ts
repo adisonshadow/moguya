@@ -1,13 +1,18 @@
 /**
  * 蘑菇鸭 - 主构建配置（Electron + React + Vite）
- * 保留芝绘的三入口结构（main / preload / renderer），
- * 以及独立 ai-server 子构建（抠图 ONNX 模型 HTTP 服务）。
+ * 三入口结构（main / preload / renderer）。
+ * 图像 AI 操作已迁移到 plugins/（ComfyUI / 大模型 API）；本地 Web 模式见 vite.config.web.ts。
  */
 import { rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { defineConfig, build } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import electron from 'vite-plugin-electron/simple';
+
+const packageVersion = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf-8'),
+).version;
 
 export default defineConfig(({ command }) => {
   try {
@@ -21,6 +26,9 @@ export default defineConfig(({ command }) => {
 
   return {
     base: './',
+    define: {
+      __APP_VERSION__: JSON.stringify(packageVersion),
+    },
     server: {
       port: 5174,
       host: '127.0.0.1',
@@ -39,16 +47,6 @@ export default defineConfig(({ command }) => {
             args.startup();
           },
           vite: {
-            plugins: [
-              {
-                name: 'build-ai-server',
-                async closeBundle() {
-                  await build({ configFile: 'vite.ai-server.config.ts' }).catch((e) =>
-                    console.warn('[build-ai-server]', e),
-                  );
-                },
-              },
-            ],
             build: {
               sourcemap,
               minify: isBuild,
@@ -64,12 +62,14 @@ export default defineConfig(({ command }) => {
                   'node:path',
                   'node:url',
                   'node:http',
+                  'node:https',
+                  'node:fs/promises',
+                  'node:stream',
                   'node:os',
                   'node:child_process',
                   'node:crypto',
                   'sharp',
                   'font-list',
-                  'onnxruntime-node',
                 ],
               },
             },

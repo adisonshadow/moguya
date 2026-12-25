@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 1,
+  "id": "moguya",
+  "displayName": "蘑菇鸭 · 图片编辑器",
+  "description": "蘑菇鸭（Moguya）是本地优先的图片编辑器（Electron 桌面端 + 本地 Web 模式）。本清单描述其 MCP Agent 接入：检查显卡/插件/项目、通过 ComfyUI 插件生成与编辑图片、导入图片、以及脚手架/校验/安装新插件。MCP 默认只监听 127.0.0.1；本地 ComfyUI 插件需要用户已安装模型/节点并启动 ComfyUI。",
+  "version": "0.1.3",
+  "repository": "https://github.com/adisonshadow/moguya.git",
+  "homepage": "https://github.com/adisonshadow/moguya",
+  "mcp": {
+    "serverName": "moguya",
+    "transport": "streamable-http",
+    "url": "http://127.0.0.1:4399/mcp",
+    "sseUrl": "http://127.0.0.1:4399/sse",
+    "healthUrl": "http://127.0.0.1:4399/health",
+    "discoveryUrl": "http://127.0.0.1:4399/.well-known/moguya-agent.json",
+    "protocolVersions": [
+      "2025-06-18",
+      "2025-03-26",
+      "2024-11-05"
+    ],
+    "defaultProtocolVersion": "2025-06-18",
+    "stateless": true,
+    "auth": {
+      "optional": true,
+      "env": "MOGUYA_AGENT_TOKEN",
+      "header": "Authorization: Bearer <token>",
+      "note": "默认本机回环无需鉴权；设置 MOGUYA_AGENT_TOKEN 后所有 HTTP 请求（含 /health 与发现清单）必须携带 Bearer token。"
+    },
+    "stdio": {
+      "command": "node",
+      "args": [
+        "scripts/moguya-mcp-stdio.mjs"
+      ],
+      "cwd": "<repo>",
+      "note": "stdio 使用换行分隔的 JSON-RPC；日志只写 stderr；不会自动启动 Web UI。"
+    }
+  },
+  "install": {
+    "runtime": "Node.js >= 22（推荐 24）",
+    "requirements": [
+      "Node.js >= 22（推荐 24）与 pnpm",
+      "仓库依赖已安装（pnpm install；sharp 为原生依赖）",
+      "可选：本地 ComfyUI 已启动且插件所需模型/工作流/自定义节点已安装（仅本地图像插件需要）",
+      "可选：pnpm build:web 生成 dist-web/（仅 Web UI 需要）"
+    ],
+    "commands": [
+      "pnpm install",
+      "pnpm build:web",
+      "pnpm moguya:mcp"
+    ],
+    "stdioCommand": [
+      "pnpm moguya:mcp:stdio"
+    ],
+    "standaloneHttp": "pnpm moguya:mcp  # 127.0.0.1:4399/mcp，并默认尝试启动/复用 Web UI（4173）",
+    "disableAutoWeb": "MOGUYA_AGENT_NO_WEB=1 pnpm moguya:mcp",
+    "env": {
+      "MOGUYA_AGENT_PORT": "HTTP 网关端口（默认 4399；MOGUYA_MCP_PORT 亦识别）",
+      "MOGUYA_AGENT_HOST": "监听地址（默认 127.0.0.1；非回环需 MOGUYA_AGENT_ALLOW_REMOTE=1）",
+      "MOGUYA_AGENT_TOKEN": "可选 Bearer token（设置后所有 HTTP 请求需携带）",
+      "MOGUYA_AGENT_NO_WEB": "设为 1 时 pnpm moguya:mcp 不自动启动 Web UI",
+      "MOGUYA_WEB_URL": "Web UI 地址（默认 http://127.0.0.1:4173；用于探测/打开链接）",
+      "MOGUYA_DATA_DIR": "数据目录（默认 <repo>/.moguya-data）",
+      "MOGUYA_PLUGINS_DIR": "插件目录（默认 <repo>/plugins）",
+      "MOGUYA_HARDWARE_MOCK": "测试/演示用显卡 JSON，如 [{\"name\":\"Mock RTX 5060\",\"vramTotalMb\":8192}]",
+      "MOGUYA_HARDWARE_DISABLE": "设为 1 禁用显卡探测（适配状态 unknown，不触发显存拦截）"
+    }
+  },
+  "capabilities": [
+    {
+      "id": "overview",
+      "name": "环境与插件概览",
+      "tools": [
+        "moguya_status",
+        "moguya_hardware",
+        "moguya_list_plugins",
+        "moguya_get_plugin"
+      ]
+    },
+    {
+      "id": "images",
+      "name": "生成与编辑图片",
+      "tools": [
+        "moguya_create_image",
+        "moguya_edit_image",
+        "moguya_import_image",
+        "moguya_list_plugins"
+      ]
+    },
+    {
+      "id": "projects",
+      "name": "查看与导入项目",
+      "tools": [
+        "moguya_list_projects",
+        "moguya_get_project",
+        "moguya_import_image"
+      ]
+    },
+    {
+      "id": "plugin-authoring",
+      "name": "制作与安装插件",
+      "tools": [
+        "moguya_plugin_scaffold",
+        "moguya_plugin_write_file",
+        "moguya_plugin_validate",
+        "moguya_install_plugin",
+        "moguya_plugin_install_status"
+      ]
+    },
+    {
+      "id": "app-ui",
+      "name": "启动/打开蘑菇鸭界面",
+      "tools": [
+        "moguya_start_web",
+        "moguya_open_app"
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "name": "moguya_status",
+      "description": "查看蘑菇鸭总体状态：版本、仓库/数据/插件目录、MCP 与 Web 地址、显卡摘要、插件与项目数量、下一步建议。开始任何蘑菇鸭任务时先调用；不会启动服务。"
+    },
+    {
+      "name": "moguya_hardware",
+      "description": "检测本机显卡/显存，并列出每个插件的量化适配判定（recommended / tight / insufficient / unknown）。安装或运行本地插件前先调用；refresh=true 强制重新探测（默认使用约 60 秒缓存）。"
+    },
+    {
+      "name": "moguya_list_plugins",
+      "description": "列出蘑菇鸭已发现的图像插件：id、名称、标签、类型、启用状态、是否已安装、量化/显存需求、显卡适配、安装缺失摘要与简短描述。先用它选择 pluginId。"
+    },
+    {
+      "name": "moguya_get_plugin",
+      "description": "查看单个插件的完整元数据：描述、默认参数、UI 能力、hardware/hardwareFit、安装状态、工作流节点数与类名、模型/自定义节点/方法/注意事项摘要。includeWorkflow=true 才返回原始工作流 JSON（可能较大）。"
+    },
+    {
+      "name": "moguya_install_plugin",
+      "description": "安装本地 ComfyUI 插件缺失的模型/工作流/自定义节点并启动后台任务。会下载数 GB～数十 GB 文件：必须先调用 moguya_hardware 检查适配、向用户说明下载体积与位置并取得明确同意后才能调用；显存不足（insufficient）时还需再次向用户确认后传 acknowledgeHardwareWarning:true。未确认时会返回 isError + code:\"hardware_mismatch\"。用 moguya_plugin_install_status 轮询进度。"
+    },
+    {
+      "name": "moguya_plugin_install_status",
+      "description": "查看插件的安装状态（缺失模型/自定义节点/工作流、缺失字节数、安装目录）以及当前/最近一次安装任务的进度与错误。安装后轮询直到 state=done 或 error。"
+    },
+    {
+      "name": "moguya_plugin_scaffold",
+      "description": "在 plugins/<id>/ 创建新的 local-comfyui 插件骨架：plugin.json（含 install.workflow、显存声明）、index.mjs（调用 provider.runWorkflow）、工作流（默认 LoadImage→SaveImage 透传，可传自定义 ComfyUI API 工作流）与 README，并自动校验。id 必须匹配 ^[a-z0-9][a-z0-9.-]{0,63}$ 且目录不存在；不会覆盖已有插件。骨架含 install.workflow：运行前需先安装工作流（或按 README 调整 install）。"
+    },
+    {
+      "name": "moguya_plugin_write_file",
+      "description": "在已有插件目录 plugins/<pluginId>/ 内写入或覆盖文件（用于替换真实工作流、修改 index.mjs、plugin.json、README）。仅允许相对路径与扩展名 .json/.mjs/.js/.cjs/.md/.txt/.yaml/.yml/.svg；拒绝绝对路径、..、node_modules、符号链接越界；JSON 先解析校验再写；写后自动校验插件，校验失败返回 isError（文件已写入或未写入见 structuredContent.written）。不提供删除/执行/远程抓取。"
+    },
+    {
+      "name": "moguya_plugin_validate",
+      "description": "校验 plugins/<pluginId>/ 是否可被 listPlugins 发现：plugin.json / 入口文件 / 工作流 JSON 解析、节点结构、占位符、版本兼容与硬件适配，并返回警告；不要求已安装模型或工作流。用于脚手架/写文件后的自检。"
+    },
+    {
+      "name": "moguya_list_projects",
+      "description": "列出蘑菇鸭图片项目：id、名称、画布宽高、文档字节数、创建/更新时间、封面与打开链接（Web 已知地址）。按更新时间倒序；不读取大图内容。"
+    },
+    {
+      "name": "moguya_get_project",
+      "description": "读取项目的文档摘要与图层列表（id、类型、位置/尺寸、src 类型）；includeImage=true 时额外返回选中/最上层图片图层的 MCP image 内容块。objectId 可指定图层。只读，不修改项目。"
+    },
+    {
+      "name": "moguya_import_image",
+      "description": "把本地图片（imagePath，必须绝对路径）或 base64/data URL 图片导入蘑菇鸭（PNG/JPEG/WebP/GIF，≤40MB，不接受远程 URL）。传 projectId 时追加为新图片图层（置顶、位于原点，画布按需扩展）；否则新建项目（画布=图片尺寸、透明背景）并生成封面。每次调用必须且只能提供 imagePath / imageDataUrl / imageBase64 之一。"
+    },
+    {
+      "name": "moguya_create_image",
+      "description": "文生图：默认使用 qwen-image-2.1-text-to-image 插件生成新图并保存为新项目，返回图片内容块与 projectId/openUrl。插件必须已安装、本地 ComfyUI 已启动并配置好；多 GB 模型下载须先征得用户同意（moguya_install_plugin）。尺寸：resolution=1K/2K/3K 表示长边 1024/2048/3072，配合 aspectRatio；也可显式传 width/height（按 32 对齐）。生成可能耗时数分钟。"
+    },
+    {
+      "name": "moguya_edit_image",
+      "description": "用蘑菇鸭插件编辑图片并保存：可编辑项目图层（projectId + 可选 objectId，mode 默认 replace；也支持 new-layer/new-project），或编辑本地/内联图片（imagePath/imageDataUrl/imageBase64，默认保存为新项目，saveProject:false 则只返回结果）。先调用 moguya_list_plugins；本地 ComfyUI 插件须已安装、本地 ComfyUI 已启动并配置好。遮罩为黑底白笔触 PNG（白色=需要处理），可传 maskPath/maskDataUrl；部分插件必须提供遮罩。默认返回结果图片内容块（includeImage:false 可关闭）。生成可能耗时数分钟。"
+    },
+    {
+      "name": "moguya_start_web",
+      "description": "确保蘑菇鸭本地 Web UI 正在运行：先探测已运行的实例（同一数据目录则复用），否则在 127.0.0.1 上启动（默认 4173；port=0 自动选空闲端口）。不会打开浏览器。返回 url/started/port。"
+    },
+    {
+      "name": "moguya_open_app",
+      "description": "确保蘑菇鸭 Web UI 已启动并返回打开链接（有 projectId 时为 #/image-editor?project=<id> 深链）。open=true 会用系统默认浏览器打开（会切换到前台/打扰用户：仅在用户明确要求打开界面时传 true）。"
+    }
+  ],
+  "docs": {
+    "agentGuide": "docs/AGENT-INTEGRATION.md",
+    "readme": "README.md",
+    "plugins": "plugins/README.md",
+    "dshBundle": "integrations/dsh/moguya/README.md",
+    "llms": "llms.txt",
+    "manifest": "agent/moguya-agent.json"
+  },
+  "hardware": {
+    "detection": "server/hardware.mjs（nvidia-smi → 系统回退；MOGUYA_HARDWARE_MOCK / MOGUYA_HARDWARE_DISABLE 可覆盖）",
+    "fit": "server/pluginHardware.mjs：recommended | tight | insufficient | unknown",
+    "requiredAckStatuses": [
+      "insufficient"
+    ],
+    "note": "每个插件在 plugin.json 的 hardware 声明固定量化/精度与 minVramGb/recommendedVramGb。显存低于最低要求（insufficient）时没有匹配的量化版本：安装前必须向用户说明并取得明确确认，moguya_install_plugin 需 acknowledgeHardwareWarning:true。未经用户同意不要下载多 GB 模型。本机 8 GB RTX 5060 Laptop 上 Qwen-Image 2.1 INT8（≥12 GB）、FLUX.1 Fill Dev（≥16 GB）、RealRestorer bf16（≥24 GB）为 insufficient；SD 1.5（≥4 GB）匹配。",
+    "noteEn": "Hardware fit is guidance, not a benchmark. Never acknowledge a VRAM mismatch or download multi-GB models without explicit user consent."
+  },
+  "security": {
+    "bind": "127.0.0.1 only by default; non-loopback requires MOGUYA_AGENT_ALLOW_REMOTE=1",
+    "pluginWrites": "moguya_plugin_write_file 仅能写 plugins/<id>/ 内的白名单文本文件（.json/.mjs/.js/.cjs/.md/.txt/.yaml/.yml/.svg），拒绝绝对路径、..、node_modules 与符号链接越界",
+    "imageInputs": "只接受本地文件或 base64/data URL 图片（PNG/JPEG/WebP/GIF，≤40MB）；不抓取远程 URL",
+    "installs": "moguya_install_plugin 会下载模型/节点到用户配置的本地 ComfyUI 安装目录；下载体积可达数 GB～数十 GB，须用户确认"
+  }
+}

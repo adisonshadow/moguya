@@ -3,7 +3,7 @@
  */
 import React, { useEffect } from 'react';
 import { Button, Checkbox, Flex, Select, Slider, Space, Switch, Tooltip } from 'antd';
-import { CheckOutlined, ClearOutlined } from '@ant-design/icons';
+import { CheckOutlined } from '@ant-design/icons';
 import {
   ZOOM_BLUR_SAMPLE_STEPS_DEFAULT,
   ZOOM_BLUR_SAMPLE_STEPS_MAX,
@@ -524,74 +524,6 @@ export const PotraceAdjustToolbar: React.FC<{
         <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
           <Button onClick={onCancel}>取消</Button>
           <Button type="primary" icon={<CheckOutlined />} loading={loading} onClick={onApply}>
-            应用
-          </Button>
-        </Space>
-      </Space>
-    </div>
-  );
-};
-
-export const LamaEraseAdjustToolbar: React.FC<{
-  brushRadiusPx: number;
-  onBrushRadiusChange: (v: number) => void;
-  hasMask: boolean;
-  /** 清空涂抹与结果预览，便于重新选区 */
-  onClearEraser: () => void;
-  onStartErase: () => void;
-  /** 已有擦除结果预览时可取消预览回到涂抹 */
-  resultReady: boolean;
-  onDiscardResult: () => void;
-  onApply: () => void;
-  /** Esc：无结果预览时退出整个擦除模式 */
-  onExitAdjust?: () => void;
-  eraseLoading?: boolean;
-}> = ({
-  brushRadiusPx,
-  onBrushRadiusChange,
-  hasMask,
-  onClearEraser,
-  onStartErase,
-  resultReady,
-  onDiscardResult,
-  onApply,
-  onExitAdjust,
-  eraseLoading,
-}) => {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (resultReady) onDiscardResult();
-        else onExitAdjust?.();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [resultReady, onDiscardResult, onExitAdjust]);
-
-  return (
-    <div className="yiman-image-editor-adjust-toolbar" style={{ ...toolbarShellStyle, minWidth: 360 }}>
-      <Space orientation="vertical" style={{ width: '100%' }} size="middle">
-        <div style={{ padding: '0 8px' }}>
-          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', marginBottom: 6 }}>橡皮擦大小</div>
-          <Slider min={3} max={120} value={brushRadiusPx} onChange={onBrushRadiusChange} />
-        </div>
-        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.38)', padding: '0 8px' }}>
-          在图像上涂抹半透明蓝色标记要擦除的区域。
-        </div>
-        <Space style={{ width: '100%', justifyContent: 'flex-end', flexWrap: 'wrap' }} size="small">
-          <Button
-            icon={<ClearOutlined />}
-            disabled={eraseLoading || (!hasMask && !resultReady)}
-            onClick={onClearEraser}
-          />
-          <Button disabled={!hasMask || eraseLoading || resultReady} loading={eraseLoading} onClick={onStartErase}>
-            开始擦除
-          </Button>
-          <Button disabled={!resultReady} onClick={onDiscardResult}>
-            取消
-          </Button>
-          <Button type="primary" disabled={!resultReady} icon={<CheckOutlined />} onClick={onApply}>
             应用
           </Button>
         </Space>

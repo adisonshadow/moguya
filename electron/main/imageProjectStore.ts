@@ -15,10 +15,34 @@ import Database from 'better-sqlite3';
 import { app } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const ASSET_INLINE_THRESHOLD = 64 * 1024; // > 64KB 的 data URL 抽离到磁盘
 let db: Database.Database | null = null;
+/** 项目 assets 内容哈希索引：自动保存反复提交同一张大图时复用既有文件，避免重复拷贝。 */
+const assetIndexByProject = new Map<string, Map<string, string>>();
+
+function getAssetIndex(projectId: string, assetsDir: string): Map<string, string> {
+  let index = assetIndexByProject.get(projectId);
+  if (index) return index;
+  index = new Map();
+  try {
+    for (const file of fs.readdirSync(assetsDir)) {
+      if (file.startsWith('.')) continue;
+      try {
+        const bytes = fs.readFileSync(path.join(assetsDir, file));
+        const hash = createHash('sha256').update(bytes).digest('hex');
+        if (!index.has(hash)) index.set(hash, file);
+      } catch {
+        /* 单个旧资源读取失败不影响保存 */
+      }
+    }
+  } catch {
+    /* assets 目录尚未创建 */
+  }
+  assetIndexByProject.set(projectId, index);
+  return index;
+}
 
 function getDataDir(): string {
   const userData = app.getPath('userData');
@@ -154,19 +178,28 @@ export function saveImageProjectDoc(payload: {
     if (!fs.existsSync(assetsDir)) fs.mkdirSync(assetsDir, { recursive: true });
 
     const objects = payload.objects as Array<Record<string, unknown>>;
+    const assetIndex = getAssetIndex(payload.id, assetsDir);
     for (const obj of objects) {
       if (obj.type !== 'image') continue;
       const src = typeof obj.src === 'string' ? obj.src : '';
       if (src.startsWith('asset:')) continue; // 已是磁盘引用，保留
       if (!src.startsWith('data:')) continue;
       if (estimateDataUrlBytes(src) <= ASSET_INLINE_THRESHOLD) continue; // 小图内联
-      const uuid = randomUUID();
-      const ext = extForDataUrl(src);
-      const fileName = `${uuid}${ext}`;
       const m = /^data:[\w/.+-]+;base64,(.+)$/i.exec(src);
       if (!m) continue;
-      fs.writeFileSync(path.join(assetsDir, fileName), Buffer.from(m[1], 'base64'));
-      obj.src = `asset:${uuid}`;
+      const bytes = Buffer.from(m[1], 'base64');
+      const hash = createHash('sha256').update(bytes).digest('hex');
+      let fileName = assetIndex.get(hash);
+      if (fileName && !fs.existsSync(path.join(assetsDir, fileName))) {
+        fileName = undefined;
+      }
+      if (!fileName) {
+        const uuid = randomUUID();
+        fileName = `${uuid}${extForDataUrl(src)}`;
+        fs.writeFileSync(path.join(assetsDir, fileName), bytes);
+        assetIndex.set(hash, fileName);
+      }
+      obj.src = `asset:${fileName}`;
     }
 
     const doc = {
@@ -278,6 +311,7 @@ export function deleteImageProject(id: string): { ok: boolean; error?: string } 
     if (fs.existsSync(row.project_dir)) {
       fs.rmSync(row.project_dir, { recursive: true, force: true });
     }
+    assetIndexByProject.delete(id);
     return { ok: true };
   } catch (e: unknown) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

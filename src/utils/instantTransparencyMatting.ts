@@ -217,7 +217,6 @@ function applyFeather(
 ): void {
   if (radius <= 0) return;
   const r = Math.ceil(radius);
-  const kernelSize = r * 2 + 1;
   const kernel: number[] = [];
   let sum = 0;
   for (let i = -r; i <= r; i++) {
@@ -261,7 +260,7 @@ function applyMaskToAlpha(
   channels: number,
   antiAliasing: boolean,
   feather: number,
-  options: InstantTransparencyOptions
+  _options: InstantTransparencyOptions
 ): void {
   const w = width;
   const h = height;
@@ -499,7 +498,7 @@ export async function computeInstantTransparencyMask(
   options: Partial<InstantTransparencyOptions> = {}
 ): Promise<{ mask: Uint8Array; width: number; height: number; bgColor: { r: number; g: number; b: number } }> {
   const opts = { ...DEFAULT_OPTIONS, ...options };
-  const { data: imageData, width, height } = await loadImageDataFromDataUrl(dataUrl);
+  const { data: imageData } = await loadImageDataFromDataUrl(dataUrl);
   const { data, width: w, height: h } = imageData;
   const channels = data.length / (w * h);
   const sampleSize = Math.min(

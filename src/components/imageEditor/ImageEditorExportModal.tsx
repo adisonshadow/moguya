@@ -26,6 +26,21 @@ export type ImageExportFormat =
   | 'eps'
   | 'odg';
 
+export interface ImageExportSuccessInfo {
+  /** Web: 浏览器下载令牌；Electron: 实际写入的绝对路径 */
+  path: string;
+  filename: string;
+  /** download = 已交给浏览器下载；save = Electron 已写入所选路径 */
+  mode: 'download' | 'save';
+}
+
+function isWebRuntime(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    document.documentElement.dataset.moguyaRuntime === 'web'
+  );
+}
+
 export interface ImageEditorExportModalProps {
   open: boolean;
   onClose: () => void;
@@ -38,7 +53,7 @@ export interface ImageEditorExportModalProps {
   /** 源文件所在目录；有值时在打开系统保存对话框前于该目录预计算不冲突的默认全路径 */
   exportDefaultDir: string | null;
   stripDataUrlToBase64Fn?: (s: string) => string;
-  onSuccess: () => void;
+  onSuccess: (info: ImageExportSuccessInfo) => void;
   onError: (msg: string) => void;
 }
 
@@ -121,15 +136,25 @@ export const ImageEditorExportModal: React.FC<ImageEditorExportModalProps> = ({
     const ext = extensionForFormat(format);
     const baseName = `${exportDefaultStem}.${ext}`;
     const fsApi = window.yiman?.fs;
-    let defaultPath = baseName;
-    if (exportDefaultDir?.trim() && fsApi?.getUnusedSaveDefaultPath) {
-      const suggested = await fsApi.getUnusedSaveDefaultPath(exportDefaultDir.trim(), baseName);
-      if (suggested?.trim()) defaultPath = suggested;
+    const webMode = isWebRuntime();
+    let chosenPath: string | null | undefined;
+    if (webMode) {
+      // Web 模式：不暴露无意义的“保存路径”；直接交给浏览器下载（文件名用建议名）。
+      chosenPath = await window.yiman?.dialog.saveFile({
+        defaultPath: baseName,
+        filters: filtersForFormat(format),
+      });
+    } else {
+      let defaultPath = baseName;
+      if (exportDefaultDir?.trim() && fsApi?.getUnusedSaveDefaultPath) {
+        const suggested = await fsApi.getUnusedSaveDefaultPath(exportDefaultDir.trim(), baseName);
+        if (suggested?.trim()) defaultPath = suggested;
+      }
+      chosenPath = await window.yiman?.dialog.saveFile({
+        defaultPath,
+        filters: filtersForFormat(format),
+      });
     }
-    const chosenPath = await window.yiman?.dialog.saveFile({
-      defaultPath,
-      filters: filtersForFormat(format),
-    });
     if (!chosenPath?.trim()) return;
     if (!fsApi?.writeBase64File) {
       onError('当前环境不支持文件写入');
@@ -181,7 +206,14 @@ export const ImageEditorExportModal: React.FC<ImageEditorExportModalProps> = ({
       const res = await fsApi.writeBase64File(savePath, outBase64);
       if (!res?.ok) onError(res?.error ?? '写入失败');
       else {
-        onSuccess();
+        const filename = webMode
+          ? baseName
+          : savePath.split(/[\\/]/).pop() || baseName;
+        onSuccess({
+          path: savePath,
+          filename,
+          mode: webMode ? 'download' : 'save',
+        });
         onClose();
       }
     } catch (e) {
@@ -204,6 +236,14 @@ export const ImageEditorExportModal: React.FC<ImageEditorExportModalProps> = ({
       destroyOnHidden
     >
       <Space orientation="vertical" style={{ width: '100%' }} size="middle">
+        <div
+          data-testid="export-save-mode-hint"
+          style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, lineHeight: 1.7 }}
+        >
+          {isWebRuntime()
+            ? 'Web 模式：导出将直接交给浏览器下载（不弹出保存路径选择）。请在浏览器下载栏查看，文件通常保存在系统「下载」文件夹；实际位置由浏览器设置决定。'
+            : 'Electron 模式：点击「导出」后可选择保存目录与文件名；完成后会提示实际保存路径。'}
+        </div>
         <div style={{ color: 'rgba(255,255,255,0.65)', fontSize: 13 }}>选择导出格式</div>
         <Radio.Group value={format} onChange={(e) => setFormat(e.target.value)}>
           <Space orientation="vertical">

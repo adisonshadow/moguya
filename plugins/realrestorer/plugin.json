@@ -1,0 +1,481 @@
+{
+  "id": "realrestorer",
+  "name": "真实照片修复 RealRestorer",
+  "version": "1.0.0",
+  "order": 7,
+  "description": "基于 RealRestorer（12B 真实世界图像修复模型，Step1X-Edit / Qwen2.5-VL 底座）的写实照片修复插件：用自然语言指令完成去模糊、去反光、老照片修复与降噪，尽量保留原场景结构、人物与细节；通过社区 ComfyUI-RealRestorer 节点执行 28 步工作流（guidance 3.0、1024 处理分辨率、auto 显存策略），无需遮罩。标记：去模糊、去反光、老照片修复、降噪。",
+  "capability": "photo_restoration",
+  "capabilityLabel": "去模糊",
+  "tags": [
+    "去模糊",
+    "去反光",
+    "老照片修复",
+    "降噪"
+  ],
+  "keywords": [
+    "去模糊",
+    "去反光",
+    "老照片修复",
+    "降噪",
+    "照片修复",
+    "写实照片修复",
+    "RealRestorer",
+    "image restoration",
+    "deblur",
+    "reflection removal",
+    "denoise",
+    "old photo restoration"
+  ],
+  "type": "local-comfyui",
+  "providers": [
+    "comfyui"
+  ],
+  "maskRequiredFor": [],
+  "entry": "index.mjs",
+  "workflow": "workflows/realrestorer.api.json",
+  "engines": {
+    "app": ">=0.1.0 <0.2.0",
+    "pluginApi": 1
+  },
+  "hardware": {
+    "quantization": "bf16",
+    "label": "bf16（12B 主模型 + Qwen2.5-VL 文本编码器）",
+    "minVramGb": 24,
+    "recommendedVramGb": 40,
+    "notes": "12B Step1X-Edit Transformer 与 Qwen2.5-VL-7B 文本编码器均为 bf16，ComfyUI-RealRestorer 支持 auto/offload_to_cpu/sequential_offload，24 GB 显存为最低要求（24 GB 首次运行可能超过 10 分钟），40 GB 以上为推荐；当前不提供更低量化的版本（8 GB 显卡不匹配）。"
+  },
+  "source": {
+    "modelRepo": "https://huggingface.co/RealRestorer/RealRestorer",
+    "comfyRepo": "https://github.com/yfyang007/ComfyUI-RealRestorer",
+    "baseRepo": "https://github.com/stepfun-ai/Step1X-Edit",
+    "projectRepo": "https://github.com/yfyang007/RealRestorer",
+    "paper": "https://arxiv.org/abs/2603.25502",
+    "license": "Apache-2.0（代码）；RealRestorer 模型与基准资产仅限非商业学术研究（non-commercial academic research only）；底模 Step1X-Edit / Qwen2.5-VL 遵循各自原始许可"
+  },
+  "defaults": {
+    "prompt": "Restore the details and keep the original composition.",
+    "preserveSize": true,
+    "steps": 28,
+    "cfg": 3,
+    "denoise": 1,
+    "seed": 42,
+    "timeoutMs": 1800000
+  },
+  "ui": {
+    "imageLayerTool": true,
+    "projectEntry": true,
+    "hideAdvancedParams": true,
+    "promptPlaceholder": "描述要修复的问题（去模糊 / 去反光 / 老照片修复 / 降噪），或点击下方快捷任务；也可直接写英文/中文修复指令",
+    "promptPresets": [
+      {
+        "label": "去模糊",
+        "prompt": "Please deblur the image and make it sharper"
+      },
+      {
+        "label": "去反光",
+        "prompt": "Please remove the reflection from the image."
+      },
+      {
+        "label": "老照片修复",
+        "prompt": "Restore this old photo: remove scratches, creases, stains and fading, and recover natural colors and fine details while keeping the original composition and facial identity."
+      },
+      {
+        "label": "降噪",
+        "prompt": "Please remove noise from the image."
+      }
+    ]
+  },
+  "adjustPanel": {
+    "canvas": {
+      "title": "真实照片修复 RealRestorer · 画布调整条",
+      "description": "选中图片图层后点击右侧栏「真实照片修复 RealRestorer」进入调整：无需遮罩，选择快捷任务或填写修复指令后开始处理；结果按原图尺寸回贴为同一图层。",
+      "controls": [
+        "run",
+        "apply",
+        "exit"
+      ]
+    },
+    "sidebar": {
+      "title": "真实照片修复 RealRestorer · 右侧栏配置",
+      "description": "在右侧栏选择「去模糊 / 去反光 / 老照片修复 / 降噪」快捷任务，或自行填写修复指令；执行 ComfyUI-RealRestorer 的 28 步工作流（guidance 3.0、1024 处理分辨率、auto 显存策略）。",
+      "controls": [
+        "prompt",
+        "presets",
+        "run",
+        "apply"
+      ]
+    }
+  },
+  "install": {
+    "kind": "local-comfyui",
+    "models": [
+      {
+        "id": "realrestorer-transformer-config",
+        "name": "RealRestorer Transformer 配置",
+        "kind": "config",
+        "required": true,
+        "location": "models/RealRestorer/transformer/config.json",
+        "path": "models/RealRestorer/transformer/config.json",
+        "sizeBytes": 470,
+        "sha256": "51685bc7e01db39a35bf6ded500223069a94075e05e1632e15e676e478779d09",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/transformer/config.json",
+        "note": "与 Transformer 权重配套的模型配置（hidden_size 3072 / 57 层）。"
+      },
+      {
+        "id": "realrestorer-transformer-index",
+        "name": "RealRestorer Transformer 权重索引",
+        "kind": "index",
+        "required": true,
+        "location": "models/RealRestorer/transformer/diffusion_pytorch_model.safetensors.index.json",
+        "path": "models/RealRestorer/transformer/diffusion_pytorch_model.safetensors.index.json",
+        "sizeBytes": 89744,
+        "sha256": "d1f58811599fbf1aea8847ff3e51f3c3f4316349f651b27ee0168831f3dc5f1e",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/transformer/diffusion_pytorch_model.safetensors.index.json",
+        "note": "Transformer 分片索引，供核对权重布局。"
+      },
+      {
+        "id": "realrestorer-transformer-00001",
+        "name": "RealRestorer Transformer 权重（分片 1/3）",
+        "kind": "diffusion_model",
+        "required": true,
+        "location": "models/RealRestorer/transformer/diffusion_pytorch_model-00001-of-00003.safetensors",
+        "path": "models/RealRestorer/transformer/diffusion_pytorch_model-00001-of-00003.safetensors",
+        "sizeBytes": 9945254088,
+        "sha256": "9493e3a48a3cdcd3ab332a87301ffe3e6bc04d3c239fb9704f8de1e2d9f66b2e",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/transformer/diffusion_pytorch_model-00001-of-00003.safetensors",
+        "note": "12B Step1X-Edit Transformer bf16 分片 1/3（约 9.26 GiB）。"
+      },
+      {
+        "id": "realrestorer-transformer-00002",
+        "name": "RealRestorer Transformer 权重（分片 2/3）",
+        "kind": "diffusion_model",
+        "required": true,
+        "location": "models/RealRestorer/transformer/diffusion_pytorch_model-00002-of-00003.safetensors",
+        "path": "models/RealRestorer/transformer/diffusion_pytorch_model-00002-of-00003.safetensors",
+        "sizeBytes": 9987088848,
+        "sha256": "c6da0c7ce27a70f6c87dc67988ae80a640686c308b78a0469b91cd5744bb8fae",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/transformer/diffusion_pytorch_model-00002-of-00003.safetensors",
+        "note": "12B Step1X-Edit Transformer bf16 分片 2/3（约 9.30 GiB）。"
+      },
+      {
+        "id": "realrestorer-transformer-00003",
+        "name": "RealRestorer Transformer 权重（分片 3/3）",
+        "kind": "diffusion_model",
+        "required": true,
+        "location": "models/RealRestorer/transformer/diffusion_pytorch_model-00003-of-00003.safetensors",
+        "path": "models/RealRestorer/transformer/diffusion_pytorch_model-00003-of-00003.safetensors",
+        "sizeBytes": 4943824626,
+        "sha256": "d3741d67b55dc0bf21d8973c7946a894d8f84f337f7b37fd9149f3524b289df7",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/transformer/diffusion_pytorch_model-00003-of-00003.safetensors",
+        "note": "12B Step1X-Edit Transformer bf16 分片 3/3（约 4.60 GiB）。"
+      },
+      {
+        "id": "realrestorer-vae-config",
+        "name": "RealRestorer VAE 配置",
+        "kind": "config",
+        "required": true,
+        "location": "models/RealRestorer/vae/config.json",
+        "path": "models/RealRestorer/vae/config.json",
+        "sizeBytes": 299,
+        "sha256": "8bf1a85125c39d4e0dfad39068430328c3aecbd93a43ada4c57ef755def4fcda",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/vae/config.json",
+        "note": "VAE 目录配套配置。"
+      },
+      {
+        "id": "realrestorer-vae",
+        "name": "RealRestorer VAE 权重",
+        "kind": "vae",
+        "required": true,
+        "location": "models/RealRestorer/vae/diffusion_pytorch_model.safetensors",
+        "path": "models/RealRestorer/vae/diffusion_pytorch_model.safetensors",
+        "sizeBytes": 335306876,
+        "sha256": "af4f09324c1740e1296777457068f81ad59049255374d74ebb0eddf54d265b94",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/vae/diffusion_pytorch_model.safetensors",
+        "note": "AutoEncoder VAE 权重（约 320 MiB），负责潜空间编解码。"
+      },
+      {
+        "id": "realrestorer-text-encoder-config",
+        "name": "Qwen2.5-VL 文本编码器配置",
+        "kind": "config",
+        "required": true,
+        "location": "models/RealRestorer/text_encoder/config.json",
+        "path": "models/RealRestorer/text_encoder/config.json",
+        "sizeBytes": 3137,
+        "sha256": "f1450636c4898b9ba406ed26b45a77de36ef90e415259fc0028ffdc2b42cc823",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/text_encoder/config.json",
+        "note": "Qwen2.5-VL-7B 配置；缺失时自定义节点加载文本编码器会失败。"
+      },
+      {
+        "id": "realrestorer-text-encoder-index",
+        "name": "Qwen2.5-VL 文本编码器权重索引",
+        "kind": "index",
+        "required": true,
+        "location": "models/RealRestorer/text_encoder/model.safetensors.index.json",
+        "path": "models/RealRestorer/text_encoder/model.safetensors.index.json",
+        "sizeBytes": 57655,
+        "sha256": "1f21e9f753f439d01e04c74a5063e1fca836bc381c1d515d51386ecc0c399f82",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/text_encoder/model.safetensors.index.json",
+        "note": "文本编码器分片索引，transformers 本地加载必需。"
+      },
+      {
+        "id": "realrestorer-text-encoder-00001",
+        "name": "Qwen2.5-VL 文本编码器权重（分片 1/2）",
+        "kind": "text_encoder",
+        "required": true,
+        "location": "models/RealRestorer/text_encoder/model-00001-of-00002.safetensors",
+        "path": "models/RealRestorer/text_encoder/model-00001-of-00002.safetensors",
+        "sizeBytes": 9959739144,
+        "sha256": "cb9cbe55990b36cea788ccc90c652d24e01e412cfe6ccac9548c854f3c2bcbd0",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/text_encoder/model-00001-of-00002.safetensors",
+        "note": "Qwen2.5-VL-7B bf16 分片 1/2（约 9.28 GiB）；理解修复指令并编码视觉/文本条件。"
+      },
+      {
+        "id": "realrestorer-text-encoder-00002",
+        "name": "Qwen2.5-VL 文本编码器权重（分片 2/2）",
+        "kind": "text_encoder",
+        "required": true,
+        "location": "models/RealRestorer/text_encoder/model-00002-of-00002.safetensors",
+        "path": "models/RealRestorer/text_encoder/model-00002-of-00002.safetensors",
+        "sizeBytes": 6624675432,
+        "sha256": "c16d81a1fe451e751d21bc7255e733d0617075e26508a04716f7eeaec7f09cdc",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/text_encoder/model-00002-of-00002.safetensors",
+        "note": "Qwen2.5-VL-7B bf16 分片 2/2（约 6.17 GiB）。"
+      },
+      {
+        "id": "realrestorer-processor-added-tokens",
+        "name": "Qwen2.5-VL Processor · added_tokens.json",
+        "kind": "tokenizer",
+        "required": true,
+        "location": "models/RealRestorer/processor/added_tokens.json",
+        "path": "models/RealRestorer/processor/added_tokens.json",
+        "sizeBytes": 605,
+        "sha256": "58b54bbe36fc752f79a24a271ef66a0a0830054b4dfad94bde757d851968060b",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/processor/added_tokens.json",
+        "note": "AutoProcessor 分词器附加 token 表。"
+      },
+      {
+        "id": "realrestorer-processor-chat-template",
+        "name": "Qwen2.5-VL Processor · chat_template.jinja",
+        "kind": "tokenizer",
+        "required": true,
+        "location": "models/RealRestorer/processor/chat_template.jinja",
+        "path": "models/RealRestorer/processor/chat_template.jinja",
+        "sizeBytes": 1017,
+        "sha256": "a0bc6f6fc7a29a80017a433e8f03a1cc1236e838a944a2d034295a60c4f2fddb",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/processor/chat_template.jinja",
+        "note": "AutoProcessor 对话模板。"
+      },
+      {
+        "id": "realrestorer-processor-merges",
+        "name": "Qwen2.5-VL Processor · merges.txt",
+        "kind": "tokenizer",
+        "required": true,
+        "location": "models/RealRestorer/processor/merges.txt",
+        "path": "models/RealRestorer/processor/merges.txt",
+        "sizeBytes": 1671853,
+        "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/processor/merges.txt",
+        "note": "AutoProcessor BPE 合并表。"
+      },
+      {
+        "id": "realrestorer-processor-preprocessor",
+        "name": "Qwen2.5-VL Processor · preprocessor_config.json",
+        "kind": "tokenizer",
+        "required": true,
+        "location": "models/RealRestorer/processor/preprocessor_config.json",
+        "path": "models/RealRestorer/processor/preprocessor_config.json",
+        "sizeBytes": 829,
+        "sha256": "b625ac215d12a4c278f487d35f5aa6da284fcffdfd3896b50b7a5ed8a46354f2",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/processor/preprocessor_config.json",
+        "note": "AutoProcessor 图像预处理配置。"
+      },
+      {
+        "id": "realrestorer-processor-special-tokens",
+        "name": "Qwen2.5-VL Processor · special_tokens_map.json",
+        "kind": "tokenizer",
+        "required": true,
+        "location": "models/RealRestorer/processor/special_tokens_map.json",
+        "path": "models/RealRestorer/processor/special_tokens_map.json",
+        "sizeBytes": 613,
+        "sha256": "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/processor/special_tokens_map.json",
+        "note": "AutoProcessor 特殊 token 映射。"
+      },
+      {
+        "id": "realrestorer-processor-tokenizer",
+        "name": "Qwen2.5-VL Processor · tokenizer.json",
+        "kind": "tokenizer",
+        "required": true,
+        "location": "models/RealRestorer/processor/tokenizer.json",
+        "path": "models/RealRestorer/processor/tokenizer.json",
+        "sizeBytes": 11421896,
+        "sha256": "9c5ae00e602b8860cbd784ba82a8aa14e8feecec692e7076590d014d7b7fdafa",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/processor/tokenizer.json",
+        "note": "AutoProcessor 分词器（约 10.9 MiB）。"
+      },
+      {
+        "id": "realrestorer-processor-tokenizer-config",
+        "name": "Qwen2.5-VL Processor · tokenizer_config.json",
+        "kind": "tokenizer",
+        "required": true,
+        "location": "models/RealRestorer/processor/tokenizer_config.json",
+        "path": "models/RealRestorer/processor/tokenizer_config.json",
+        "sizeBytes": 4778,
+        "sha256": "e828f72d3bdb7b81277044dc492b0b366c76f9800e25a40ad98e6b5bf945ad8f",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/processor/tokenizer_config.json",
+        "note": "AutoProcessor 分词器配置。"
+      },
+      {
+        "id": "realrestorer-processor-video-preprocessor",
+        "name": "Qwen2.5-VL Processor · video_preprocessor_config.json",
+        "kind": "tokenizer",
+        "required": true,
+        "location": "models/RealRestorer/processor/video_preprocessor_config.json",
+        "path": "models/RealRestorer/processor/video_preprocessor_config.json",
+        "sizeBytes": 913,
+        "sha256": "8bdc26d87349870552113a02ac64222b5d8585a1188c868c49800d82a4760b9c",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/processor/video_preprocessor_config.json",
+        "note": "AutoProcessor 视频预处理配置（Qwen2.5-VL processor 启动时读取）。"
+      },
+      {
+        "id": "realrestorer-processor-vocab",
+        "name": "Qwen2.5-VL Processor · vocab.json",
+        "kind": "tokenizer",
+        "required": true,
+        "location": "models/RealRestorer/processor/vocab.json",
+        "path": "models/RealRestorer/processor/vocab.json",
+        "sizeBytes": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "url": "https://huggingface.co/RealRestorer/RealRestorer/resolve/9aa63276eedf5038cf8dc91fd644cd8388bcce7b/processor/vocab.json",
+        "note": "AutoProcessor 词表（约 2.65 MiB）。"
+      }
+    ],
+    "customNodes": [
+      {
+        "id": "comfyui-realrestorer",
+        "name": "ComfyUI-RealRestorer 自定义节点",
+        "repo": "https://github.com/yfyang007/ComfyUI-RealRestorer",
+        "commit": "da52adedd780244ff2f104899fb110ea929c06c9",
+        "target": "custom_nodes/ComfyUI-RealRestorer",
+        "note": "提供 RealRestorerModelLoader / RealRestorerSampler 两个节点（RealRestorer 分类）；9 个 Python 文件约 91 KiB，无额外 pip 依赖；来自社区节点包固定提交，安装后需重启 ComfyUI。",
+        "files": [
+          {
+            "id": "realrestorer-node-init",
+            "name": "__init__.py",
+            "path": "__init__.py",
+            "url": "https://raw.githubusercontent.com/yfyang007/ComfyUI-RealRestorer/da52adedd780244ff2f104899fb110ea929c06c9/__init__.py",
+            "sizeBytes": 410,
+            "sha256": "4e0eb410f30e6c7b798ff84ac706141c46c1fd69c835c0577aeb447897b38dfb"
+          },
+          {
+            "id": "realrestorer-node-nodes",
+            "name": "nodes.py",
+            "path": "nodes.py",
+            "url": "https://raw.githubusercontent.com/yfyang007/ComfyUI-RealRestorer/da52adedd780244ff2f104899fb110ea929c06c9/nodes.py",
+            "sizeBytes": 19448,
+            "sha256": "79030414c6d4d844d8cf1e6a98bfbe4debdaf520610e0085b08dcaf4ebd72d92"
+          },
+          {
+            "id": "realrestorer-node-model-init",
+            "name": "realrestorer_model/__init__.py",
+            "path": "realrestorer_model/__init__.py",
+            "url": "https://raw.githubusercontent.com/yfyang007/ComfyUI-RealRestorer/da52adedd780244ff2f104899fb110ea929c06c9/realrestorer_model/__init__.py",
+            "sizeBytes": 108,
+            "sha256": "a48b91da1bedba4da8546cba8b32a00473316aaacadc04879e30d8ae1402613c"
+          },
+          {
+            "id": "realrestorer-node-components",
+            "name": "realrestorer_model/components.py",
+            "path": "realrestorer_model/components.py",
+            "url": "https://raw.githubusercontent.com/yfyang007/ComfyUI-RealRestorer/da52adedd780244ff2f104899fb110ea929c06c9/realrestorer_model/components.py",
+            "sizeBytes": 20834,
+            "sha256": "bdd3b1f8c14653ff73cb05f9d4bc2ce791e24237444a1d65ab538cad961726a4"
+          },
+          {
+            "id": "realrestorer-node-dit",
+            "name": "realrestorer_model/dit.py",
+            "path": "realrestorer_model/dit.py",
+            "url": "https://raw.githubusercontent.com/yfyang007/ComfyUI-RealRestorer/da52adedd780244ff2f104899fb110ea929c06c9/realrestorer_model/dit.py",
+            "sizeBytes": 6791,
+            "sha256": "068f75fec6ced85a19ebaad282202165241feb37a45223070931ec0ff7b062df"
+          },
+          {
+            "id": "realrestorer-node-layers",
+            "name": "realrestorer_model/layers.py",
+            "path": "realrestorer_model/layers.py",
+            "url": "https://raw.githubusercontent.com/yfyang007/ComfyUI-RealRestorer/da52adedd780244ff2f104899fb110ea929c06c9/realrestorer_model/layers.py",
+            "sizeBytes": 15089,
+            "sha256": "8931c310c71393d695909e7a9b59b49c88459cd2fa3020799bb3781ec4fceea1"
+          },
+          {
+            "id": "realrestorer-node-pipeline",
+            "name": "realrestorer_model/pipeline.py",
+            "path": "realrestorer_model/pipeline.py",
+            "url": "https://raw.githubusercontent.com/yfyang007/ComfyUI-RealRestorer/da52adedd780244ff2f104899fb110ea929c06c9/realrestorer_model/pipeline.py",
+            "sizeBytes": 22877,
+            "sha256": "9923b805c6656d6983ac369a51e3f6180370336122c9d7ff9320097c8b301048"
+          },
+          {
+            "id": "realrestorer-node-scheduler",
+            "name": "realrestorer_model/scheduler.py",
+            "path": "realrestorer_model/scheduler.py",
+            "url": "https://raw.githubusercontent.com/yfyang007/ComfyUI-RealRestorer/da52adedd780244ff2f104899fb110ea929c06c9/realrestorer_model/scheduler.py",
+            "sizeBytes": 2816,
+            "sha256": "756b57c8980846e2f511e3cddac982dd238d8b5b765fe1f37b5ea83ead631242"
+          },
+          {
+            "id": "realrestorer-node-weight-loader",
+            "name": "realrestorer_model/weight_loader.py",
+            "path": "realrestorer_model/weight_loader.py",
+            "url": "https://raw.githubusercontent.com/yfyang007/ComfyUI-RealRestorer/da52adedd780244ff2f104899fb110ea929c06c9/realrestorer_model/weight_loader.py",
+            "sizeBytes": 5016,
+            "sha256": "e5280b28d9cc57690033f3dccf8bec199ee7e85c42ca8957e94ea2b3558eeff1"
+          }
+        ]
+      }
+    ],
+    "workflow": {
+      "id": "realrestorer-api",
+      "name": "真实照片修复 RealRestorer · API 工作流（4 节点）",
+      "source": "workflows/realrestorer.api.json",
+      "target": "user/default/workflows/moguya/realrestorer.api.json",
+      "note": "4 节点 API 工作流：LoadImage → RealRestorerModelLoader(RealRestorer, bfloat16) → RealRestorerSampler(task_preset=Custom, instruction={{prompt}}, seed={{seed}}, steps={{steps}}, guidance_scale={{cfg}}, size_level=1024, device_strategy=auto) → SaveImage；依赖 ComfyUI-RealRestorer 自定义节点（RealRestorerModelLoader / RealRestorerSampler）。"
+    },
+    "methods": [
+      {
+        "id": "auto-install",
+        "label": "在 ComfyUI 内安装/复用模型、自定义节点与工作流（自动下载缺失项）",
+        "where": "local-comfyui",
+        "description": "先填写「本地 ComfyUI → 安装目录」，然后在插件详细配置或画布右侧栏「安装检查」中确认缺失项并下载。安装器会下载 20 个模型/Processor 文件（约 38.9 GiB）、ComfyUI-RealRestorer 节点 9 个文件与工作流，并逐个校验大小与 SHA-256。",
+        "steps": [
+          "打开「配置 → 本地 ComfyUI」，填写 ComfyUI 安装目录并保存（ComfyUI 需自带 PyTorch 与 transformers；RealRestorer 节点无额外 pip 依赖）",
+          "在插件详细配置 / 画布右侧栏点击「安装检查」，确认缺失项并点击「下载并安装缺失文件」",
+          "等待模型（models/RealRestorer/）、自定义节点（custom_nodes/ComfyUI-RealRestorer/）与工作流（user/default/workflows/moguya/）安装完成",
+          "重启 ComfyUI 让 custom_nodes 生效；在节点列表的 RealRestorer 分类确认出现 RealRestorer Model Loader / RealRestorer Sampler",
+          "在画布选中图片图层 → 右侧栏「真实照片修复 RealRestorer」→ 选择去模糊 / 去反光 / 老照片修复 / 降噪或自行填写指令 → 开始处理"
+        ]
+      },
+      {
+        "id": "manual-install",
+        "label": "手动准备模型与自定义节点（已自行下载）",
+        "where": "comfyui",
+        "description": "已自行从 Hugging Face 与 GitHub 下载时，按官方目录结构放入 ComfyUI，然后点击「检查安装」。",
+        "steps": [
+          "huggingface-cli download RealRestorer/RealRestorer --local-dir ComfyUI/models/RealRestorer（需包含 transformer/、vae/、text_encoder/、processor/ 子目录）",
+          "git clone https://github.com/yfyang007/ComfyUI-RealRestorer ComfyUI/custom_nodes/ComfyUI-RealRestorer；推荐检出固定提交 da52adedd780244ff2f104899fb110ea929c06c9",
+          "重启 ComfyUI；确认节点列表出现 RealRestorer 分类与 RealRestorer Model Loader / RealRestorer Sampler",
+          "回到插件详细配置点击「检查安装」，确认 20 个模型文件、9 个节点文件与工作流均已安装",
+          "选中图片图层 → 右侧栏「真实照片修复 RealRestorer」→ 选择快捷任务或填写修复指令 → 开始处理"
+        ]
+      }
+    ],
+    "notes": [
+      "模型与许可：RealRestorer/RealRestorer（约 38.9 GiB，bf16）基于 Step1X-Edit / Qwen2.5-VL。代码为 Apache-2.0；RealRestorer 模型与基准资产仅限非商业学术研究（non-commercial academic research only），使用/分发前请阅读原仓库许可与上游组件许可。",
+      "自定义节点：社区 ComfyUI-RealRestorer（yfyang007/ComfyUI-RealRestorer，固定提交 da52adedd780244ff2f104899fb110ea929c06c9）提供 RealRestorerModelLoader（加载 transformer / vae / text_encoder / processor）与 RealRestorerSampler（任务提示词 + 28 步采样）。9 个 Python 文件约 91 KiB，无额外 pip 依赖；安装到 custom_nodes/ComfyUI-RealRestorer 并重启 ComfyUI 后生效。节点代码来自第三方仓库，不随应用内置。",
+      "显存与耗时：1024×1024 / bfloat16 / 28 步时，full_gpu 峰值约 34 GB；offload_to_cpu 约 24 GB；sequential_offload 面向 24 GB 显卡（按显存预载 Transformer 分片、其余流式加载，速度较慢）。device_strategy=auto 会按可用显存自动选择；24 GB 显卡首次运行可能超过 10 分钟，本插件默认超时 30 分钟。",
+      "参数与提示词：固定 28 步、guidance_scale 3.0（由 CFG 映射）、seed 42、size_level 1024、bfloat16、keep_model_loaded=true、task_preset=Custom（instruction 取右侧栏提示词）；去模糊 / 去反光 / 降噪使用 RealRestorer 官方英文任务提示词，老照片修复使用通用修复指令。输入按 1024 面积等比处理后再缩回原尺寸，宿主 preserveSize 再次保证图层尺寸不变。",
+      "遮罩：本插件不使用遮罩（maskRequiredFor=[]），整张照片交给 RealRestorer 修复；写实修复可能对未提及细节产生轻微生成式变化，如需严格局部修改请使用「物体移除 Qwen-Image」「局部重绘 SD 1.5 / FLUX.1」等遮罩插件。",
+      "下载与安装：20 个模型/Processor 文件（约 38.94 GiB）来自 Hugging Face 固定提交 9aa63276eedf5038cf8dc91fd644cd8388bcce7b（支持 MOGUYA_HF_ENDPOINT 重写与 hf-mirror 兜底）；9 个节点文件来自 raw.githubusercontent.com 固定提交（安装器还会回退 jsDelivr CDN）；工作流复制到 user/default/workflows/moguya/。安装器不会启动或重启 ComfyUI。"
+    ]
+  }
+}

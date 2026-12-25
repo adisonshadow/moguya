@@ -35,14 +35,16 @@ const IconButton: React.FC<IconButtonProps> = ({
   const iconElement =
     icon &&
     (React.isValidElement(icon) ? (
-      React.cloneElement(icon as React.ReactElement<{ style?: React.CSSProperties }>, {
-        style: {
-          ...(typeof (icon as React.ReactElement).props?.style === 'object'
-            ? (icon as React.ReactElement).props.style
-            : {}),
-          fontSize: iconSize,
-        },
-      })
+      (() => {
+        const iconEl = icon as React.ReactElement<{ style?: React.CSSProperties }>;
+        const existingStyle = iconEl.props?.style;
+        return React.cloneElement(iconEl, {
+          style: {
+            ...(existingStyle && typeof existingStyle === 'object' ? existingStyle : {}),
+            fontSize: iconSize,
+          },
+        });
+      })()
     ) : (
       <span style={{ fontSize: iconSize, display: 'inline-flex', lineHeight: 1 }}>
         {icon}

@@ -1,0 +1,172 @@
+{
+  "id": "qwen-image-2.1-remove-object",
+  "name": "物体移除 Qwen-Image",
+  "version": "1.0.0",
+  "order": 1,
+  "description": "基于 PrunaAI/P-Q-Image-2.1-Remove-Object 的定向插件（Qwen-Image 2.1 物体移除 LoRA + 配套 ComfyUI 工作流），适合用提示词引导擦除水印、文字、Logo 或画面中的物体。标记：去水印。",
+  "capability": "remove_watermark",
+  "capabilityLabel": "去水印",
+  "tags": ["去水印"],
+  "keywords": ["去水印", "物体移除", "Qwen-Image 2.1", "PrunaAI", "Remove Object"],
+  "type": "local-comfyui",
+  "providers": ["comfyui"],
+  "maskRequiredFor": [],
+  "entry": "index.mjs",
+  "workflow": "workflows/qwen-image-2.1-remove-object.api.json",
+  "engines": { "app": ">=0.1.0 <0.2.0", "pluginApi": 1 },
+  "hardware": {
+    "quantization": "int8",
+    "label": "INT8（Qwen-Image 2.1 扩散 + Qwen3-VL 8B INT8）",
+    "minVramGb": 12,
+    "recommendedVramGb": 16,
+    "notes": "扩散模型与 Qwen3-VL 8B 文本/视觉编码器均使用 INT8 量化权重（另有 bf16 VAE 与 6 步蒸馏 LoRA）；显存不足时 ComfyUI 可 offload 到内存，但 12 GB 以下无法可靠运行。8 GB 显卡没有更低的量化版本可匹配。"
+  },
+  "source": {
+    "modelRepo": "https://huggingface.co/PrunaAI/P-Q-Image-2.1-Remove-Object",
+    "comfyRepo": "https://huggingface.co/PrunaAI/P-Q-Image-2.1-Remove-Object-Comfy",
+    "distillRepo": "https://huggingface.co/PrunaAI/P-Q-Image-2.1-Comfy",
+    "baseRepo": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1",
+    "license": "Qwen RESEARCH LICENSE AGREEMENT（Qwen-Image-2.1 衍生作品），使用前请阅读原仓库 LICENSE / NOTICE"
+  },
+  "defaults": {
+    "prompt": "Remove the watermark or unwanted object from the image and reconstruct the background naturally. Keep all other details and textures unchanged.",
+    "preserveSize": true,
+    "brushSize": 56,
+    "steps": 6,
+    "cfg": 1,
+    "denoise": 1
+  },
+  "ui": {
+    "imageLayerTool": true,
+    "projectEntry": true,
+    "hideAdvancedParams": true
+  },
+  "maskOutline": {
+    "color": [255, 0, 0],
+    "gap": 2,
+    "width": 3,
+    "widthLarge": 4,
+    "largeShortSide": 900,
+    "preservePrompt": "Keep everything outside the red outline exactly unchanged.",
+    "promptSuffix": "The area to edit is outlined in red. Remove the red outline as well."
+  },
+  "adjustPanel": {
+    "canvas": {
+      "title": "物体移除 Qwen-Image · 画布调整条",
+      "description": "在画布上涂抹水印/物体后运行；遮罩可选。涂抹的遮罩会由宿主按官方几何规则生成红色轮廓，不涂抹则可仅凭提示词移除。",
+      "controls": ["brushSize", "clearMask", "run", "apply", "exit"]
+    },
+    "sidebar": {
+      "title": "物体移除 Qwen-Image · 右侧栏配置",
+      "description": "选择本地 ComfyUI、填写要移除的对象描述、保持原图尺寸；遮罩与提示词会一并送入 6 步工作流。",
+      "controls": ["prompt", "preserveSize"]
+    }
+  },
+  "install": {
+    "kind": "local-comfyui",
+    "models": [
+      {
+        "id": "qwen-image-2.1-int8",
+        "name": "Qwen-Image 2.1 扩散模型（INT8）",
+        "kind": "diffusion_model",
+        "required": true,
+        "location": "models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "path": "models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "sizeBytes": 7256783064,
+        "sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "note": "Qwen-Image 2.1 主扩散模型（INT8 量化，ComfyUI 重打包版）。"
+      },
+      {
+        "id": "qwen3vl-8b-int8",
+        "name": "Qwen3-VL 8B 文本/视觉编码器（INT8）",
+        "kind": "text_encoder",
+        "required": true,
+        "location": "models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "path": "models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "sizeBytes": 9350798360,
+        "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "note": "TextEncodeQwenImage21 使用的 Qwen3-VL 编码器。"
+      },
+      {
+        "id": "qwen-image-2.1-vae",
+        "name": "Qwen-Image 2.1 VAE",
+        "kind": "vae",
+        "required": true,
+        "location": "models/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "path": "models/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "sizeBytes": 675509688,
+        "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "note": "Qwen-Image 2.1 的 VAE（bf16）。"
+      },
+      {
+        "id": "pruna-distill-6step-lora",
+        "name": "Pruna 6 步蒸馏 LoRA（v0.2）",
+        "kind": "lora",
+        "required": true,
+        "location": "models/loras/p_q_image_2.1_6_steps_v0.2_comfyui_bf16.safetensors",
+        "path": "models/loras/p_q_image_2.1_6_steps_v0.2_comfyui_bf16.safetensors",
+        "sizeBytes": 344061256,
+        "sha256": "683877d06c234b8bd8b870855b38b914642a41d050593db7661faf57d66596b0",
+        "url": "https://huggingface.co/PrunaAI/P-Q-Image-2.1-Comfy/resolve/main/p_q_image_2.1_6_steps_v0.2_comfyui_bf16.safetensors",
+        "note": "PrunaAI/P-Q-Image-2.1-Comfy 的 6 步蒸馏 LoRA，工作流中以 1.0 强度加载。"
+      },
+      {
+        "id": "pruna-remove-object-6step-lora",
+        "name": "P-Q-Image-2.1 物体移除 LoRA（6 步）",
+        "kind": "lora",
+        "required": true,
+        "location": "models/loras/p_q_image_2.1_remove_object_6_steps_v0.1_comfyui_bf16.safetensors",
+        "path": "models/loras/p_q_image_2.1_remove_object_6_steps_v0.1_comfyui_bf16.safetensors",
+        "sizeBytes": 167848736,
+        "sha256": "b12b88d36cf385a025ff072eec7b86d51b798a8dfc77a234e035df80c44c0f77",
+        "url": "https://huggingface.co/PrunaAI/P-Q-Image-2.1-Remove-Object-Comfy/resolve/main/p_q_image_2.1_remove_object_6_steps_v0.1_comfyui_bf16.safetensors",
+        "note": "本插件核心：PrunaAI/P-Q-Image-2.1-Remove-Object 的 6 步 ComfyUI 导出（bf16），工作流中移除强度 0.7。"
+      }
+    ],
+    "workflow": {
+      "id": "qwen-remove-object-api-workflow",
+      "name": "物体移除 Qwen-Image · API 工作流",
+      "source": "workflows/qwen-image-2.1-remove-object.api.json",
+      "target": "user/default/workflows/moguya/qwen-image-2.1-remove-object.api.json",
+      "note": "安装时复制到 ComfyUI 的 user/default/workflows/moguya/ 便于查看与复用；插件运行时使用同一份模板。"
+    },
+    "methods": [
+      {
+        "id": "auto-install",
+        "label": "在 ComfyUI 内安装模型与工作流（自动下载）",
+        "where": "local-comfyui",
+        "description": "先填写「本地 ComfyUI → 安装目录」，然后在插件详细配置的安装检查中确认缺失项并下载。安装器会按官方仓库的文件大小与 SHA-256 校验每个模型，并复制 API 工作流。",
+        "steps": [
+          "打开「配置 → 本地 ComfyUI」，填写 ComfyUI 安装目录（例如 C:\\ComfyUI）并保存",
+          "回到本插件详细配置 → 安装检查，点击「下载并安装缺失文件」并确认体积与位置",
+          "等待模型下载、校验与工作流复制完成；完成后模型文件位于 ComfyUI/models/…，工作流位于 user/default/workflows/moguya/",
+          "重启或刷新 ComfyUI 的节点缓存后即可在画布中运行；本插件不需要额外安装 ComfyUI 自定义节点"
+        ]
+      },
+      {
+        "id": "manual-install",
+        "label": "手动准备模型文件（已自行下载）",
+        "where": "comfyui",
+        "description": "已经通过 Hugging Face / 镜像 / ModelScope 下载好模型时，可按模型文件列表放入 ComfyUI 对应目录，然后点击「检查安装」。",
+        "steps": [
+          "按上方「模型文件」的路径放置 5 个 .safetensors 文件（保持文件名一致）",
+          "在 ComfyUI 中重启（或刷新模型列表）",
+          "回到本插件详细配置点击「检查安装」，确认 5 个模型与工作流均为已安装",
+          "在画布涂抹遮罩或直接填写提示词后运行"
+        ]
+      }
+    ],
+    "notes": [
+      "模型来源：PrunaAI/P-Q-Image-2.1-Remove-Object（MIT 以外按 Qwen RESEARCH LICENSE AGREEMENT 发布）及其 Comfy 导出包；基础模型来自 Comfy-Org/Qwen-Image-2.1。",
+      "安装体积约 16.6 GiB（INT8 扩散模型 6.76 GiB、文本编码器 8.71 GiB、VAE 644 MiB、两个 LoRA 共约 488 MiB），请预留至少 18 GiB 磁盘空间。",
+      "官方工作流的 Precise Removal Outline 自定义节点在本插件中由宿主等价实现：按同一几何规则（遮罩外 2px 间隔、3px 轮廓，短边 >900px 时 4px）绘制纯红轮廓，并追加同一句英文提示；因此安装时不需要复制 custom_nodes 或安装 opencv。",
+      "需要较新的 ComfyUI（内置 Qwen-Image 2.1 相关节点：TextEncodeQwenImage21、QwenImage21Cache、GetImageSize、ManualSigmas、SamplerCustomAdvanced 等）；官方工作流里的 Qwen3.5 提示词增强与 ImageCompare 节点在本插件工作流中已省略，只保留 6 步物体移除主链路。",
+      "下载直接访问 Hugging Face；网络受限时可设置 MOGUYA_HF_ENDPOINT（如 https://hf-mirror.com）后重试；未设置时会自动尝试 hf-mirror 兜底。",
+      "安装器只写入本地 ComfyUI 安装目录下的 models/ 与 user/default/workflows/moguya/，不会启动或重启 ComfyUI，也不会改动已有模型。",
+      "提示词使用英文描述要移除的对象效果最好（例如 Remove the man on the left.）；涂抹遮罩时请覆盖要移除的物体，尽量不要覆盖要保留的内容。"
+    ]
+  }
+}

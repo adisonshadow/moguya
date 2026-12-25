@@ -2,7 +2,7 @@
  * 图片编辑器页面：状态、模态框、导出与素材操作
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Modal, Form, InputNumber, Select, Input, Spin, Space, Radio, Switch, Button } from 'antd';
+import { App, Modal, Form, InputNumber, Select, Spin, Space, Radio, Switch } from 'antd';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   IMAGE_EDITOR_PRESETS,
@@ -34,7 +34,7 @@ import { rasterizeEditorImageForPotrace } from './editorImageRasterForTrace';
 import { traceDataUrlToSvgPathResult, DEFAULT_POTRACE_OPTIONS } from '@/utils/potraceCore';
 import { imageSrcToKnockoutWhiteDataUrl } from '@/utils/knockoutImageWhite';
 import { dominantRgbCssFromImageAndPath } from '@/utils/dominantColorFromPath';
-import { EditorHeader } from './EditorHeader';
+import { EditorHeader, type EditorInteractionMode } from './EditorHeader';
 import { EditorWorkspace } from './EditorWorkspace';
 import { EditorInspector } from './EditorInspector';
 import { EditorCanvas, type EditorCanvasHandle, type EditorSelectAction } from './EditorCanvas';
@@ -52,9 +52,39 @@ import {
 } from './imageCropHelpers';
 import { removeWhiteBackdropFromDataUrl } from '@/utils/instantTransparencyMatting';
 import { MattingSettingsPanel } from '@/components/character/MattingSettingsPanel';
-// 蘑菇鸭：AI 生图暂时搁置，不引入 imageEditorAi / useAgentModel（依赖 AIChat 子树）。
-// TODO: AI 生图后续接入时恢复 import { generateDrawerImageForEditor } from './imageEditorAi';
-import type { AIModelConfig } from '@/types/settings';
+import { ApiSettingsModal } from '@/components/settings/ApiSettingsModal';
+import { PluginAdjustToolbar } from '@/components/plugins/PluginAdjustToolbar';
+import {
+  PluginAdjustSidebar,
+  type PluginSidebarConfig,
+} from '@/components/plugins/PluginAdjustSidebar';
+import { PluginInstallDialog } from '@/components/plugins/PluginInstallDialog';
+import { OutpaintSidebar } from './OutpaintSidebar';
+import { OutpaintFrameOverlay } from './OutpaintFrameOverlay';
+import {
+  clampOutpaintRect,
+  composeOutpaintImage,
+  expandOutpaintRect20,
+  outpaintResultBounds,
+  type OutpaintRect,
+} from './outpaintCanvas';
+import type { GenerationRunParams } from './GenerationPluginPanel';
+import { GenerationDetailSidebar } from './GenerationDetailSidebar';
+import { PluginPaintOverlay, type PluginPaintOverlayHandle } from './PluginPaintOverlay';
+import { checkImagePluginInstall, listImagePlugins, runImagePlugin } from '@/utils/pluginApi';
+import {
+  IMAGE_PLUGIN_TYPE_LABELS,
+  type ImagePluginInfo,
+  type ImagePluginInstallStatus,
+} from '@/types/plugins';
+import { useConfigContext } from '@/contexts/ConfigContext';
+import { getAISettings } from '@/utils/settingsStorage';
+import type {
+  AIModelConfig,
+  AISettings,
+  ComfyUIConfig,
+  PluginUserConfig,
+} from '@/types/settings';
 import './imageEditor.css';
 import { zoomAroundScreenPoint } from './editorViewGestures';
 import { useImageEditorZoomHeaderDisplay } from './useImageEditorZoomHeader';
@@ -63,7 +93,6 @@ import { computeImageFitToCanvasLayout, getImageIntrinsicAspectRatio } from './i
 import {
   FitContentToolbar,
   FitImageToCanvasToolbar,
-  LamaEraseAdjustToolbar,
   PotraceAdjustToolbar,
   POTRACE_PRESETS,
   type PotracePresetId,
@@ -73,12 +102,12 @@ import {
   ZoomBlurAdjustToolbar,
 } from './ImageEditorAdjustToolbars';
 import { ZoomBlurOriginOverlay } from './ZoomBlurOriginOverlay';
-import { LamaErasePaintOverlay, type LamaErasePaintOverlayHandle } from './LamaErasePaintOverlay';
-import { inpaintViaLamaCleaner } from './lamaInpaintApi';
 import { renderZoomBlurDataUrl, ZOOM_BLUR_SAMPLE_STEPS_DEFAULT } from './zoomBlurImage';
 import { createShapeFromPreset, type ShapePresetId } from './editorShapePresets';
 import { computeImageTrimTransparentPaddingPatch } from './imageTrimTransparentEdges';
 import { ImageEditorExportModal } from './ImageEditorExportModal';
+import { CanvasShrinkModal } from './CanvasShrinkModal';
+import { scaleEditorObjectsForCanvasShrink } from './editorCanvasShrink';
 import type { PathVertexKey } from './PathVectorEditOverlay';
 import {
   tryParsePathData,
@@ -178,16 +207,83 @@ type ZoomBlurAdjustSession = {
   sampleStepsMax: number;
 };
 
-type LamaEraseAdjustSession = {
+type PluginAdjustSession = {
+  pluginId: string;
   objectId: string;
-  /** 进入时的位图，inpaint 始终以此为输入 */
+  /** 进入调整模式时的完整源图（插件处理始终以它为输入） */
   originalSrc: string;
   sourceCrop?: EditorImageObject['sourceCrop'];
   imagePixelW: number;
   imagePixelH: number;
+  /** 画布笔刷半径（源图像素） */
   brushRadiusPx: number;
-  baseUrl: string;
+  providerId: string;
+  prompt: string;
+  negativePrompt: string;
+  checkpoint: string;
+  steps: number;
+  cfg: number;
+  denoise: number;
+  workflow: string;
+  preserveSize: boolean;
+  /** 画布底部调整条 / 右侧栏配置是否显示（来自插件详细配置的开关） */
+  showCanvasAdjustBar: boolean;
+  showSidebarConfig: boolean;
 };
+
+function pluginLlmCandidates(
+  plugin: ImagePluginInfo,
+  settings: AISettings | null | undefined,
+): AIModelConfig[] {
+  const accepted = plugin.compatibleModelCapabilities?.length
+    ? plugin.compatibleModelCapabilities
+    : [plugin.capability];
+  return (settings?.models ?? []).filter((model) => {
+    if (!model.apiUrl?.trim() || !model.model?.trim()) return false;
+    const caps = Array.isArray(model.capabilityKeys) ? model.capabilityKeys : [];
+    return caps.some((key) => accepted.includes(key));
+  });
+}
+
+function pluginComfyCandidates(
+  settings: AISettings | null | undefined,
+): ComfyUIConfig[] {
+  return (settings?.comfyuiConfigs ?? []).filter(
+    (config) => config.enabled !== false && !!config.baseUrl?.trim(),
+  );
+}
+
+function pickPluginProviderId(
+  plugin: ImagePluginInfo,
+  settings: AISettings | null | undefined,
+  pluginConfig: PluginUserConfig | undefined,
+): string {
+  if (plugin.type === 'llm') {
+    const models = pluginLlmCandidates(plugin, settings);
+    return models.find((m) => m.id === pluginConfig?.llmModelId)?.id ?? models[0]?.id ?? '';
+  }
+  if (plugin.type === 'comfyui') {
+    const configs = pluginComfyCandidates(settings);
+    return (
+      configs.find((c) => c.id === pluginConfig?.comfyuiConfigId)?.id ??
+      configs[0]?.id ??
+      ''
+    );
+  }
+  return 'local';
+}
+
+/** 插件运行失败是否属于「本地模型/工作流未安装完整」——此类错误改走安装检查，不在画布上显示长错误。 */
+function isPluginInstallIncompleteError(message: string | null | undefined): boolean {
+  const text = String(message || '');
+  return (
+    /插件安装不完整/.test(text) ||
+    /尚未填写本地 ComfyUI 安装目录/.test(text) ||
+    /本地 ComfyUI 安装目录必须/.test(text) ||
+    /插件随附的工作流模板缺失/.test(text) ||
+    /缺少安装所需的下载地址或工作流模板/.test(text)
+  );
+}
 
 type FitImageToCanvasAdjustSession = {
   objectId: string;
@@ -290,6 +386,17 @@ function formatExportUnnamedStem(): string {
   return `未命名_${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
 }
 
+/** 自动保存状态展示：HH:mm（文字精简，不显示秒） */
+function formatAutoSaveTime(d: Date | null): string {
+  if (!d) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 文生图插件不读取参考图；上传一张 1×1 透明占位图满足通用 provider 的输入约定。 */
+const TINY_TRANSPARENT_PNG_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==';
+
 function sanitizeExportBasename(name: string): string {
   const t = name.replace(/[/\\?%*:|"<>]/g, '_').trim();
   return t.length > 0 ? t : '未命名';
@@ -306,7 +413,8 @@ function filePathOrNameToExportStem(pathOrName: string): string {
 }
 
 export const ImageEditorPage: React.FC = () => {
-  const { message } = App.useApp();
+  const { message, notification } = App.useApp();
+  const { config: aiConfig } = useConfigContext();
   const navigate = useNavigate();
   const location = useLocation();
   const canvasRef = useRef<EditorCanvasHandle>(null);
@@ -336,6 +444,10 @@ export const ImageEditorPage: React.FC = () => {
   const [zoom, setZoom] = useState(0.5);
   /** 相对「居中」原点的屏幕像素平移（触控板双指滑动 / 触摸） */
   const [viewPan, setViewPan] = useState({ x: 0, y: 0 });
+  /** 顶栏交互模式：select=图层选择；pan=手形拖拽平移浏览 */
+  const [interactionMode, setInteractionMode] = useState<EditorInteractionMode>('select');
+  /** 鼠标中键按住临时进入平移（松开恢复原模式） */
+  const [middlePanning, setMiddlePanning] = useState(false);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   const viewPanRef = useRef(viewPan);
@@ -344,9 +456,58 @@ export const ImageEditorPage: React.FC = () => {
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [assetProjectDir, setAssetProjectDir] = useState<string | null>(null);
   const [mattingPanel, setMattingPanel] = useState<{ objectId: string } | null>(null);
+  /** plugins/ 目录发现到的图像插件（如“物体移除 Qwen-Image”） */
+  const [imagePlugins, setImagePlugins] = useState<ImagePluginInfo[]>([]);
+  /** 当前打开的图像插件 adjust 会话（画布涂抹 + 底部调整条 + 右侧栏配置） */
+  const [pluginSession, setPluginSession] = useState<PluginAdjustSession | null>(null);
+  const [pluginResultUrl, setPluginResultUrl] = useState<string | null>(null);
+  const [pluginBusy, setPluginBusy] = useState(false);
+  const [pluginError, setPluginError] = useState<string | null>(null);
+  /** 当前 adjust 会话的本地插件安装状态（模型/工作流是否齐全） */
+  const [pluginInstallStatus, setPluginInstallStatus] = useState<ImagePluginInstallStatus | null>(
+    null,
+  );
+  const [pluginInstallModalOpen, setPluginInstallModalOpen] = useState(false);
+  /** 提示词画图 / 扩图面板中「安装检查」打开的通用安装弹窗（不依赖 adjust 会话） */
+  const [utilityInstallPluginId, setUtilityInstallPluginId] = useState<string | null>(null);
+  /** 扩图模式会话（选中图片 + 扩图插件 + 画布上的橙色扩图框） */
+  const [outpaintSession, setOutpaintSession] = useState<{
+    pluginId: string;
+    objectId: string;
+    rect: OutpaintRect;
+  } | null>(null);
+  const [outpaintBusy, setOutpaintBusy] = useState(false);
+  const [outpaintError, setOutpaintError] = useState('');
+  /** 提示词画图细节侧栏会话（点击「插件」列表里的提示词画图卡片进入） */
+  const [generationSession, setGenerationSession] = useState<{
+    pluginId: string;
+  } | null>(null);
+  const pluginInstallTokenRef = useRef(0);
+  const [pluginHasMask, setPluginHasMask] = useState(false);
+  const [pluginElapsed, setPluginElapsed] = useState(0);
+  const pluginPaintRef = useRef<PluginPaintOverlayHandle | null>(null);
+  const pluginRunTokenRef = useRef(0);
+  const pluginStartedAtRef = useRef(0);
+  const pendingPluginOpenRef = useRef<{ pluginId: string; objectId: string } | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'general' | 'local-comfyui' | 'plugins'>('general');
   /** 蘑菇鸭历史项目：从列表页打开时写入 */
   const [historyProjectId, setHistoryProjectId] = useState<string | null>(null);
   const [historyProjectName, setHistoryProjectName] = useState('未命名项目');
+  /** 自动保存：加载完项目后，文档变化自动写回；退出/切换页面/隐藏时也会 flush。 */
+  const [historyDocReady, setHistoryDocReady] = useState(false);
+  const [autoSavePhase, setAutoSavePhase] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [autoSaveAt, setAutoSaveAt] = useState<Date | null>(null);
+  const historyProjectIdRef = useRef<string | null>(historyProjectId);
+  historyProjectIdRef.current = historyProjectId;
+  const historyProjectNameRef = useRef(historyProjectName);
+  historyProjectNameRef.current = historyProjectName;
+  const historyDocReadyRef = useRef(false);
+  const lastSavedDocJsonRef = useRef('');
+  const lastAutoSavedAtRef = useRef<Date | null>(null);
+  const suppressAutosaveRef = useRef(false);
+  const saveChainRef = useRef<Promise<boolean>>(Promise.resolve(true));
+  const autoSaveErrorRef = useRef('');
 
   const [newCanvasOpen, setNewCanvasOpen] = useState(false);
   const [assetPickOpen, setAssetPickOpen] = useState(false);
@@ -355,6 +516,7 @@ export const ImageEditorPage: React.FC = () => {
   /** 有本地源路径时用于在打开「保存为」前在同目录预计算不冲突的默认文件名；无则仅传文件名给对话框 */
   const [exportDefaultDir, setExportDefaultDir] = useState<string | null>(null);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [canvasShrinkOpen, setCanvasShrinkOpen] = useState(false);
   const [pathVectorEditSession, setPathVectorEditSession] = useState<PathVectorEditSession | null>(null);
   const pathVectorEditSessionRef = useRef<PathVectorEditSession | null>(null);
   pathVectorEditSessionRef.current = pathVectorEditSession;
@@ -367,8 +529,6 @@ export const ImageEditorPage: React.FC = () => {
   };
   const [pathSimplifySession, setPathSimplifySession] = useState<PathSimplifySession | null>(null);
   const onPathVectorDeleteActiveSubpathsRef = useRef<() => void>(() => {});
-  const [aiOpen, setAiOpen] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
   const [imageProcessing, setImageProcessing] = useState(false);
 
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; objectId: string } | null>(null);
@@ -381,17 +541,7 @@ export const ImageEditorPage: React.FC = () => {
   ]);
   const [fontFaces, setFontFaces] = useState<EditorFontFaceInfo[]>([]);
 
-  const [settingsModels, setSettingsModels] = useState<AIModelConfig[] | undefined>();
-  // 蘑菇鸭：AI 生图搁置，drawerModelCheck 退化为常量（model 始终为 undefined，AI 弹窗 onOk 会提前 return）。
-  const drawerModelCheck = {
-    model: undefined as undefined | AIModelConfig,
-    hasValidModel: false,
-    missingCapabilityLabels: [] as string[],
-  };
-
   const [formNew] = Form.useForm<{ preset: string; w: number; h: number }>();
-  const [formAi] = Form.useForm<{ prompt: string }>();
-  const [formSave] = Form.useForm<{ projectDir: string }>();
   const [formLargeInsert] = Form.useForm<{
     insertMode: 'original' | 'fit';
     autoEnlargeCanvas: boolean;
@@ -404,7 +554,6 @@ export const ImageEditorPage: React.FC = () => {
     docH: number;
   } | null>(null);
   const largeInsertResolveRef = useRef<((v: LargeImageInsertChoice | null) => void) | null>(null);
-  const [saveToAssetOpen, setSaveToAssetOpen] = useState(false);
   const [imageCropSession, setImageCropSession] = useState<ImageCropSession | null>(null);
   const [imageCropApplying, setImageCropApplying] = useState(false);
   const imageCropApplyGenRef = useRef(0);
@@ -446,19 +595,36 @@ export const ImageEditorPage: React.FC = () => {
     >
   >({});
 
-  const [lamaEraseSession, setLamaEraseSession] = useState<LamaEraseAdjustSession | null>(null);
-  const [lamaEraseResultUrl, setLamaEraseResultUrl] = useState<string | null>(null);
-  const [lamaEraseBusy, setLamaEraseBusy] = useState(false);
-  const [lamaInstallModalOpen, setLamaInstallModalOpen] = useState(false);
-  const [lamaHasMask, setLamaHasMask] = useState(false);
-  const lamaPendingIdRef = useRef<string | null>(null);
-  const lamaPaintRef = useRef<LamaErasePaintOverlayHandle | null>(null);
-
-  const exitLamaEraseSession = useCallback(() => {
-    setLamaEraseSession(null);
-    setLamaEraseResultUrl(null);
-    setLamaHasMask(false);
+  const refreshPluginInstallStatus = useCallback(async (pluginId: string) => {
+    const token = ++pluginInstallTokenRef.current;
+    const next = await checkImagePluginInstall(pluginId);
+    if (token !== pluginInstallTokenRef.current) return null;
+    setPluginInstallStatus(next);
+    return next;
   }, []);
+
+  const closePluginSession = useCallback(() => {
+    pluginRunTokenRef.current += 1;
+    pluginInstallTokenRef.current += 1;
+    setPluginSession(null);
+    setPluginResultUrl(null);
+    setPluginBusy(false);
+    setPluginError(null);
+    setPluginInstallStatus(null);
+    setPluginInstallModalOpen(false);
+    setPluginHasMask(false);
+    setPluginElapsed(0);
+  }, []);
+
+  useEffect(() => {
+    if (!pluginBusy) return;
+    const timer = window.setInterval(() => {
+      setPluginElapsed(
+        Math.max(0, Math.floor((Date.now() - pluginStartedAtRef.current) / 1000)),
+      );
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [pluginBusy]);
 
   const closeZoomBlurDiscardPreview = useCallback(() => {
     const zb = zoomBlurSessionRef.current;
@@ -484,9 +650,144 @@ export const ImageEditorPage: React.FC = () => {
     docBackgroundColor,
     objects,
   });
+  // 直接在当前渲染写入，保证「刚改完立刻点返回」时 flush 读到的是最新文档（而不是等 effect）。
+  docStateRef.current = { docWidth, docHeight, docBackgroundColor, objects };
+
+  /**
+   * 生成/更新项目列表封面（缩略图，最长边 640 PNG）。
+   * 自动保存 / 手动保存 / 返回列表前都会调用，确保项目列表截图跟随最新画布。
+   */
+  const saveProjectCoverThumbnail = useCallback(async (id: string): Promise<void> => {
+    const api = window.yiman?.imageProjects;
+    const canvas = canvasRef.current;
+    if (!api?.saveCover || !canvas) return;
+    try {
+      const s = docStateRef.current;
+      const maxSide = 640;
+      const ratio = Math.min(1, maxSide / Math.max(1, s.docWidth, s.docHeight));
+      const dataUrl = canvas.exportDocRasterDataUrl({
+        pixelRatio: Math.max(0.05, ratio),
+        mimeType: 'image/png',
+      });
+      if (!dataUrl) return;
+      await api.saveCover(id, dataUrl);
+    } catch {
+      /* 封面失败不影响文档保存 */
+    }
+  }, []);
+
+  /**
+   * 持久化当前项目文档（手动保存 / 自动保存 / 退出前 flush 共用）。
+   * - 串行排队：避免快速连续编辑/手动保存与自动保存并发覆盖；
+   * - 与上次成功保存的文档指纹比较，无变化不发请求；
+   * - 返回是否已成功持久化（无项目/尚未加载完成/无变化均视为成功）。
+   */
+  const persistHistoryProject = useCallback(
+    (opts?: { silent?: boolean; refreshCover?: boolean }): Promise<boolean> => {
+      const run = async (): Promise<boolean> => {
+        const id = historyProjectIdRef.current;
+        const api = window.yiman?.imageProjects;
+        if (!id || !api || !historyDocReadyRef.current) return true;
+        const s = docStateRef.current;
+        const name = historyProjectNameRef.current;
+        const fingerprint = JSON.stringify({
+          name,
+          docWidth: s.docWidth,
+          docHeight: s.docHeight,
+          docBackgroundColor: s.docBackgroundColor,
+          objects: s.objects,
+        });
+        if (fingerprint === lastSavedDocJsonRef.current) {
+          if (opts?.refreshCover) await saveProjectCoverThumbnail(id);
+          setAutoSavePhase((prev) =>
+            prev === 'saving' ? (lastAutoSavedAtRef.current ? 'saved' : 'idle') : prev,
+          );
+          return true;
+        }
+        setAutoSavePhase('saving');
+        autoSaveErrorRef.current = '';
+        try {
+          const res = await api.saveDoc({
+            id,
+            name,
+            docWidth: s.docWidth,
+            docHeight: s.docHeight,
+            docBackgroundColor: s.docBackgroundColor,
+            objects: s.objects,
+          });
+          if (!res?.ok) {
+            const err = res?.error ?? '保存失败';
+            autoSaveErrorRef.current = err;
+            setAutoSavePhase('error');
+            if (opts?.silent === false) message.error(err);
+            return false;
+          }
+          lastSavedDocJsonRef.current = fingerprint;
+          const now = new Date();
+          lastAutoSavedAtRef.current = now;
+          setAutoSaveAt(now);
+          setAutoSavePhase('saved');
+          // 同步刷新项目列表缩略图（失败不影响保存结果）
+          await saveProjectCoverThumbnail(id);
+          return true;
+        } catch (e) {
+          const err = e instanceof Error ? e.message : String(e);
+          autoSaveErrorRef.current = err;
+          setAutoSavePhase('error');
+          if (opts?.silent === false) message.error(err);
+          return false;
+        }
+      };
+      const next = saveChainRef.current.then(run, run);
+      saveChainRef.current = next.catch(() => false);
+      return next;
+    },
+    [message, saveProjectCoverThumbnail],
+  );
+
+  /** 文档变化后防抖自动保存（约 0.9 秒）；加载完成的首帧由 suppressAutosaveRef 跳过。 */
   useEffect(() => {
-    docStateRef.current = { docWidth, docHeight, docBackgroundColor, objects };
-  });
+    if (!historyDocReady || !historyProjectId) return;
+    if (suppressAutosaveRef.current) {
+      suppressAutosaveRef.current = false;
+      return;
+    }
+    setAutoSavePhase('saving');
+    const timer = window.setTimeout(() => {
+      void persistHistoryProject({ silent: true });
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [
+    historyDocReady,
+    historyProjectId,
+    docWidth,
+    docHeight,
+    docBackgroundColor,
+    objects,
+    historyProjectName,
+    persistHistoryProject,
+  ]);
+
+  /** 切到后台/关闭/路由离开（含浏览器返回）时尽力 flush；组件卸载时的 flush 见下方 cleanup。 */
+  useEffect(() => {
+    const flushOnHide = () => {
+      if (document.visibilityState === 'hidden') {
+        void persistHistoryProject({ silent: true });
+      }
+    };
+    const flushOnPageHide = () => {
+      void persistHistoryProject({ silent: true });
+    };
+    document.addEventListener('visibilitychange', flushOnHide);
+    window.addEventListener('pagehide', flushOnPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', flushOnHide);
+      window.removeEventListener('pagehide', flushOnPageHide);
+      if (historyProjectIdRef.current && historyDocReadyRef.current) {
+        void persistHistoryProject({ silent: true });
+      }
+    };
+  }, [persistHistoryProject]);
 
   const isUndoRedoRef = useRef(false);
   const historyPastRef = useRef<EditorDocSnapshot[]>([]);
@@ -522,7 +823,16 @@ export const ImageEditorPage: React.FC = () => {
       location.state && typeof location.state === 'object' && 'openProjectId' in location.state
         ? String((location.state as { openProjectId?: string }).openProjectId ?? '')
         : '';
-    const id = fromState || sessionStorage.getItem('mogoyya:openProjectId') || '';
+    // 也支持 agent / 外部链接深链：`#/image-editor?project=<id>`（Moguya MCP 的 moguya_open_app 使用）。
+    let fromQuery = '';
+    try {
+      const hash = window.location.hash || '';
+      const hashQuery = hash.includes('?') ? hash.slice(hash.indexOf('?')) : '';
+      fromQuery = new URLSearchParams(hashQuery || location.search || '').get('project') || '';
+    } catch {
+      fromQuery = '';
+    }
+    const id = fromState || fromQuery || sessionStorage.getItem('mogoyya:openProjectId') || '';
     if (!id || !window.yiman?.imageProjects) return;
 
     let cancelled = false;
@@ -537,15 +847,43 @@ export const ImageEditorPage: React.FC = () => {
       // 清掉 state，避免返回后再进编辑器重复加载
       navigate(location.pathname, { replace: true, state: null });
       clearHistoryStacks();
+      const loadedObjects = (doc.objects ?? []) as EditorObject[];
+      const loadedBackground = doc.docBackgroundColor || IMAGE_EDITOR_DEFAULT_DOC_BACKGROUND;
       setHistoryProjectId(id);
       setHistoryProjectName(doc.name);
       setDocWidth(doc.docWidth);
       setDocHeight(doc.docHeight);
-      setDocBackgroundColor(doc.docBackgroundColor || IMAGE_EDITOR_DEFAULT_DOC_BACKGROUND);
-      setObjects((doc.objects ?? []) as EditorObject[]);
+      setDocBackgroundColor(loadedBackground);
+      setObjects(loadedObjects);
+      // 自动保存基线：加载后的文档视为已保存，避免刚打开就写回/覆盖；首帧自动保存跳过。
+      lastSavedDocJsonRef.current = JSON.stringify({
+        name: doc.name,
+        docWidth: doc.docWidth,
+        docHeight: doc.docHeight,
+        docBackgroundColor: loadedBackground,
+        objects: loadedObjects,
+      });
+      historyDocReadyRef.current = true;
+      suppressAutosaveRef.current = true;
+      lastAutoSavedAtRef.current = null;
+      autoSaveErrorRef.current = '';
+      setHistoryDocReady(true);
+      setAutoSavePhase('idle');
+      setAutoSaveAt(null);
       setSelectedIds([]);
       setZoomMode('fit');
       setViewPan({ x: 0, y: 0 });
+      // 从项目列表的插件入口进入：加载完成后自动打开对应图像插件。
+      const pendingPluginId = sessionStorage.getItem('mogoyya:openPluginAfterLoad');
+      if (pendingPluginId) {
+        sessionStorage.removeItem('mogoyya:openPluginAfterLoad');
+        const firstImage = (doc.objects ?? []).find(
+          (o): o is EditorImageObject => !!o && (o as EditorImageObject).type === 'image',
+        );
+        if (firstImage) {
+          pendingPluginOpenRef.current = { pluginId: pendingPluginId, objectId: firstImage.id };
+        }
+      }
     })().catch((e) => {
       console.error('[ImageEditor] load history project', e);
       message.error('加载项目失败');
@@ -558,22 +896,26 @@ export const ImageEditorPage: React.FC = () => {
   }, []);
 
   const saveHistoryProject = useCallback(async () => {
-    if (!historyProjectId || !window.yiman?.imageProjects) {
+    if (!historyProjectIdRef.current || !window.yiman?.imageProjects) {
       message.warning('当前没有打开的历史项目');
       return;
     }
-    const s = docStateRef.current;
-    const res = await window.yiman.imageProjects.saveDoc({
-      id: historyProjectId,
-      name: historyProjectName,
-      docWidth: s.docWidth,
-      docHeight: s.docHeight,
-      docBackgroundColor: s.docBackgroundColor,
-      objects: s.objects,
-    });
-    if (res?.ok) message.success('已保存');
-    else message.error(res?.error ?? '保存失败');
-  }, [historyProjectId, historyProjectName, message]);
+    const ok = await persistHistoryProject({ silent: true, refreshCover: true });
+    if (ok) message.success('已保存');
+    else message.error(autoSaveErrorRef.current || '保存失败');
+  }, [persistHistoryProject, message]);
+
+  /** 返回项目列表：先把未落盘的修改 flush 掉；失败则留在编辑器并提示，避免丢数据。 */
+  const goBackToList = useCallback(async () => {
+    if (historyProjectIdRef.current && historyDocReadyRef.current) {
+      const ok = await persistHistoryProject({ silent: true, refreshCover: true });
+      if (!ok) {
+      message.error(`保存失败，暂未退出：${autoSaveErrorRef.current || '请重试'}`);
+        return;
+      }
+    }
+    navigate(-1);
+  }, [persistHistoryProject, message, navigate]);
 
   const applySnapshot = useCallback((snap: EditorDocSnapshot) => {
     isUndoRedoRef.current = true;
@@ -732,7 +1074,7 @@ export const ImageEditorPage: React.FC = () => {
       return;
     }
     closeZoomBlurDiscardPreview();
-    exitLamaEraseSession();
+    closePluginSession();
     setShapeMaskLoading(true);
     try {
       const pr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
@@ -778,7 +1120,7 @@ export const ImageEditorPage: React.FC = () => {
     } finally {
       setShapeMaskLoading(false);
     }
-  }, [selectedIds, objects, docWidth, docHeight, message, recordHistory, closeZoomBlurDiscardPreview, exitLamaEraseSession]);
+  }, [selectedIds, objects, docWidth, docHeight, message, recordHistory, closeZoomBlurDiscardPreview, closePluginSession]);
 
   const cropTargetImage = useMemo(() => {
     if (!imageCropSession) return null;
@@ -791,22 +1133,6 @@ export const ImageEditorPage: React.FC = () => {
     const o = objects.find((x): x is EditorImageObject => x.id === zoomBlurSession.objectId && x.type === 'image');
     return o ?? null;
   }, [zoomBlurSession, objects]);
-
-  const lamaEraseLiveLayer = useMemo(() => {
-    if (!lamaEraseSession) return null;
-    const o = objects.find((x): x is EditorImageObject => x.id === lamaEraseSession.objectId && x.type === 'image');
-    return o ?? null;
-  }, [lamaEraseSession, objects]);
-
-  const lamaPaintImageLayer = useMemo((): EditorImageObject | null => {
-    if (!lamaEraseSession || !lamaEraseLiveLayer) return null;
-    return {
-      ...lamaEraseLiveLayer,
-      naturalW: lamaEraseSession.imagePixelW,
-      naturalH: lamaEraseSession.imagePixelH,
-      sourceCrop: lamaEraseSession.sourceCrop,
-    };
-  }, [lamaEraseSession, lamaEraseLiveLayer]);
 
   /** 遮罩模式下整图（含预览缩放）在文档中的外接框，用于浮层约束与映射 */
   const cropEditFrame = useMemo(() => {
@@ -913,129 +1239,8 @@ export const ImageEditorPage: React.FC = () => {
     !!fitContentSession ||
     !!potraceSession ||
     !!zoomBlurSession ||
-    !!lamaEraseSession ||
+    !!pluginSession ||
     !!pathVectorEditSession;
-
-  const enterLamaEraseSession = useCallback(
-    async (id: string, baseUrl: string) => {
-      const o = objects.find((x): x is EditorImageObject => x.id === id && x.type === 'image');
-      if (!o) return;
-      if (Math.abs(o.rotation) > 1e-3) {
-        message.warning('请先复位旋转为 0° 再使用 Lama 擦除');
-        return;
-      }
-      const { w, h } = await loadImageSize(o.src);
-      closeZoomBlurDiscardPreview();
-      setImageCropSession(null);
-      setCanvasEditSession(null);
-      setRemoveWhiteSession(null);
-      setFitImageSession(null);
-      setFitContentSession(null);
-      setPotraceSession(null);
-      setZoomBlurSession(null);
-      setLamaEraseResultUrl(null);
-      setLamaHasMask(false);
-      setLamaEraseSession({
-        objectId: id,
-        originalSrc: o.src,
-        sourceCrop: o.sourceCrop ? { ...o.sourceCrop } : undefined,
-        imagePixelW: w,
-        imagePixelH: h,
-        brushRadiusPx: 28,
-        baseUrl,
-      });
-      setSelectedIds([]);
-    },
-    [objects, message, closeZoomBlurDiscardPreview]
-  );
-
-  const onStartLamaEraseAdjust = useCallback(
-    async (id: string) => {
-      const plug = window.yiman?.plugins;
-      if (!plug?.lamaCleanerEnsure) {
-        message.error('请在芝绘桌面版中使用擦除（Lama Cleaner）');
-        return;
-      }
-      lamaPendingIdRef.current = id;
-      const r = await plug.lamaCleanerEnsure();
-      if (r.ok) {
-        await enterLamaEraseSession(id, r.baseUrl);
-        return;
-      }
-      if ('needInstall' in r && r.needInstall) {
-        setLamaInstallModalOpen(true);
-        return;
-      }
-      message.error('error' in r ? r.error : '无法连接 Lama Cleaner');
-    },
-    [enterLamaEraseSession, message]
-  );
-
-  const runLamaInpaint = useCallback(async () => {
-    const sess = lamaEraseSession;
-    if (!sess) return;
-    const mask = lamaPaintRef.current?.exportMaskPngDataUrl();
-    if (!mask) {
-      message.warning('请先涂抹要擦除的区域');
-      return;
-    }
-    setLamaEraseBusy(true);
-    try {
-      const out = await inpaintViaLamaCleaner(sess.baseUrl, sess.originalSrc, mask);
-      setLamaEraseResultUrl(out);
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : '擦除失败');
-    } finally {
-      setLamaEraseBusy(false);
-    }
-  }, [lamaEraseSession, message]);
-
-  const clearLamaErasePaint = useCallback(() => {
-    lamaPaintRef.current?.clearMask();
-    setLamaHasMask(false);
-    setLamaEraseResultUrl(null);
-  }, []);
-
-  const applyLamaErase = useCallback(() => {
-    if (!lamaEraseSession || !lamaEraseResultUrl) return;
-    recordHistory();
-    const id = lamaEraseSession.objectId;
-    const url = lamaEraseResultUrl;
-    setObjects((prev) =>
-      prev.map((o) =>
-        o.id === id && o.type === 'image'
-          ? { ...o, src: url, sourceCrop: undefined, naturalW: undefined, naturalH: undefined }
-          : o
-      )
-    );
-    exitLamaEraseSession();
-    message.success('已应用擦除结果');
-  }, [lamaEraseSession, lamaEraseResultUrl, recordHistory, exitLamaEraseSession, message]);
-
-  const openLamaInstallInTerminal = useCallback(async () => {
-    const plug = window.yiman?.plugins;
-    if (!plug?.lamaCleanerOpenInstallTerminal) return;
-    const x = await plug.lamaCleanerOpenInstallTerminal();
-    if (!x.ok) message.error(x.error ?? '打开终端失败');
-    else message.info('已打开终端：可按提示输入环境相关 shell（空行继续安装）；完成后可点「重试连接」');
-  }, [message]);
-
-  const retryLamaConnection = useCallback(async () => {
-    const plug = window.yiman?.plugins;
-    const id = lamaPendingIdRef.current;
-    if (!plug?.lamaCleanerEnsure || !id) return;
-    const r = await plug.lamaCleanerEnsure();
-    if (r.ok) {
-      setLamaInstallModalOpen(false);
-      await enterLamaEraseSession(id, r.baseUrl);
-    } else {
-      message.warning('error' in r ? r.error : '仍未就绪，请确认安装成功且服务已监听 9380 端口');
-    }
-  }, [enterLamaEraseSession, message]);
-
-  useEffect(() => {
-    if (lamaEraseSession && !lamaEraseLiveLayer) exitLamaEraseSession();
-  }, [lamaEraseSession, lamaEraseLiveLayer, exitLamaEraseSession]);
 
   const trimImageTransparentEdges = useCallback(
     async (id: string) => {
@@ -1073,7 +1278,7 @@ export const ImageEditorPage: React.FC = () => {
     const o = objects.find((x): x is EditorImageObject => x.id === id && x.type === 'image');
     if (!o) return;
     closeZoomBlurDiscardPreview();
-    exitLamaEraseSession();
+    closePluginSession();
     recordHistory();
     setImageCropSession(null);
     setCanvasEditSession(null);
@@ -1088,7 +1293,7 @@ export const ImageEditorPage: React.FC = () => {
       originalSrc: o.src,
     });
     setSelectedIds([]);
-  }, [objects, recordHistory, closeZoomBlurDiscardPreview, exitLamaEraseSession]);
+  }, [objects, recordHistory, closeZoomBlurDiscardPreview, closePluginSession]);
 
   const cancelRemoveWhiteAdjust = useCallback(() => {
     rwPreviewReqIdRef.current += 1;
@@ -1163,7 +1368,7 @@ export const ImageEditorPage: React.FC = () => {
     const o = objects.find((x): x is EditorImageObject => x.id === id && x.type === 'image');
     if (!o) return;
     closeZoomBlurDiscardPreview();
-    exitLamaEraseSession();
+    closePluginSession();
     setImageCropSession(null);
     setCanvasEditSession(null);
     setRemoveWhiteSession(null);
@@ -1189,7 +1394,7 @@ export const ImageEditorPage: React.FC = () => {
     });
     setPotracePreviewTick((t) => t + 1);
     setSelectedIds([]);
-  }, [objects, closeZoomBlurDiscardPreview, exitLamaEraseSession]);
+  }, [objects, closeZoomBlurDiscardPreview, closePluginSession]);
 
   const cancelPotraceAdjust = useCallback(() => {
     potraceReqIdRef.current += 1;
@@ -1203,7 +1408,7 @@ export const ImageEditorPage: React.FC = () => {
       const o = objects.find((x): x is EditorImageObject => x.id === id && x.type === 'image');
       if (!o) return;
       closeZoomBlurDiscardPreview();
-      exitLamaEraseSession();
+      closePluginSession();
       recordHistory();
       setImageCropSession(null);
       setCanvasEditSession(null);
@@ -1224,7 +1429,7 @@ export const ImageEditorPage: React.FC = () => {
       });
       setSelectedIds([]);
     },
-    [objects, recordHistory, closeZoomBlurDiscardPreview, exitLamaEraseSession]
+    [objects, recordHistory, closeZoomBlurDiscardPreview, closePluginSession]
   );
 
   const applyZoomBlurAdjust = useCallback(async () => {
@@ -1545,7 +1750,7 @@ export const ImageEditorPage: React.FC = () => {
         return;
       }
       closeZoomBlurDiscardPreview();
-      exitLamaEraseSession();
+      closePluginSession();
       const intrinsicAspect = getImageIntrinsicAspectRatio(o);
       recordHistory();
       setImageCropSession(null);
@@ -1562,7 +1767,42 @@ export const ImageEditorPage: React.FC = () => {
       });
       setSelectedIds([]);
     },
-    [objects, message, recordHistory, closeZoomBlurDiscardPreview, exitLamaEraseSession]
+    [objects, message, recordHistory, closeZoomBlurDiscardPreview, closePluginSession]
+  );
+
+  /** 缩小画布：打开设置弹窗（比例 / 指定宽高 / 等比联动） */
+  const openCanvasShrink = useCallback(() => {
+    setCanvasShrinkOpen(true);
+  }, []);
+
+  /** 应用画布缩小：同步缩放文档尺寸与全部图层（图片、形状、文字、矢量路径），可撤销 */
+  const applyCanvasShrink = useCallback(
+    (width: number, height: number) => {
+      const sourceW = Math.max(1, docWidth);
+      const sourceH = Math.max(1, docHeight);
+      const nw = Math.min(20000, Math.max(1, Math.round(width)));
+      const nh = Math.min(20000, Math.max(1, Math.round(height)));
+      if (nw === Math.round(sourceW) && nh === Math.round(sourceH)) {
+        setCanvasShrinkOpen(false);
+        return;
+      }
+      // 若当前是「适合画布」模式，尺寸变化会自动放大视图把画布重新铺满，
+      // 看起来像没变小。这里保留缩小前的实际缩放比例并切到固定比例，
+      // 让画布在原视图中真实地变小；需要铺满时可再选「适合画布」。
+      const previousViewZoom = zoomMode === 'fit' ? fitZoom : zoomRef.current;
+      recordHistory();
+      setObjects((prev) =>
+        scaleEditorObjectsForCanvasShrink(prev, nw / sourceW, nh / sourceH),
+      );
+      setDocWidth(nw);
+      setDocHeight(nh);
+      setZoom(Math.min(4, Math.max(0.05, previousViewZoom)));
+      setZoomMode('fixed');
+      setViewPan({ x: 0, y: 0 });
+      setCanvasShrinkOpen(false);
+      message.success(`画布已缩小为 ${nw} × ${nh}`);
+    },
+    [docWidth, docHeight, recordHistory, message, zoomMode, fitZoom],
   );
 
   const cancelFitImageToCanvas = useCallback(() => {
@@ -1589,7 +1829,7 @@ export const ImageEditorPage: React.FC = () => {
       return;
     }
     closeZoomBlurDiscardPreview();
-    exitLamaEraseSession();
+    closePluginSession();
     recordHistory();
     setImageCropSession(null);
     setCanvasEditSession(null);
@@ -1606,7 +1846,7 @@ export const ImageEditorPage: React.FC = () => {
       },
     });
     setSelectedIds([]);
-  }, [objects, docWidth, docHeight, message, recordHistory, closeZoomBlurDiscardPreview, exitLamaEraseSession]);
+  }, [objects, docWidth, docHeight, message, recordHistory, closeZoomBlurDiscardPreview, closePluginSession]);
 
   const cancelFitContentAdjust = useCallback(() => {
     setFitContentSession((sess) => {
@@ -1646,7 +1886,7 @@ export const ImageEditorPage: React.FC = () => {
         return;
       }
       closeZoomBlurDiscardPreview();
-      exitLamaEraseSession();
+      closePluginSession();
       const rect = getInitialCropDocRectFromLayer(o);
       setRemoveWhiteSession(null);
       setFitImageSession(null);
@@ -1662,7 +1902,7 @@ export const ImageEditorPage: React.FC = () => {
         cornerRadius: 40,
       });
     },
-    [objects, message, closeZoomBlurDiscardPreview, exitLamaEraseSession]
+    [objects, message, closeZoomBlurDiscardPreview, closePluginSession]
   );
 
   const cancelImageCrop = useCallback(() => {
@@ -1673,7 +1913,7 @@ export const ImageEditorPage: React.FC = () => {
 
   const openCanvasEdit = useCallback(() => {
     closeZoomBlurDiscardPreview();
-    exitLamaEraseSession();
+    closePluginSession();
     setImageCropSession(null);
     setRemoveWhiteSession(null);
     setFitImageSession(null);
@@ -1684,7 +1924,7 @@ export const ImageEditorPage: React.FC = () => {
       rect: { x: 0, y: 0, w: docWidth, h: docHeight },
       initialRect: { x: 0, y: 0, w: docWidth, h: docHeight },
     });
-  }, [docWidth, docHeight, closeZoomBlurDiscardPreview, exitLamaEraseSession]);
+  }, [docWidth, docHeight, closeZoomBlurDiscardPreview, closePluginSession]);
 
   const cancelCanvasEdit = useCallback(() => setCanvasEditSession(null), []);
 
@@ -1794,9 +2034,13 @@ export const ImageEditorPage: React.FC = () => {
     setViewPan({ x: 0, y: 0 });
   }, []);
 
-  useEffect(() => {
-    window.yiman?.settings?.get().then((s) => setSettingsModels(s.models));
+  const reloadImagePlugins = useCallback(async () => {
+    setImagePlugins(await listImagePlugins());
   }, []);
+
+  useEffect(() => {
+    void reloadImagePlugins();
+  }, [reloadImagePlugins]);
 
   useEffect(() => {
     window.yiman?.projects?.list().then((list) => {
@@ -1817,6 +2061,7 @@ export const ImageEditorPage: React.FC = () => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (pluginSession || settingsOpen || mattingPanel) return;
       const meta = e.metaKey || e.ctrlKey;
       if (meta && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -1860,7 +2105,17 @@ export const ImageEditorPage: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [undo, redo, selectedIds, recordHistory, pathVectorEditSession, objects]);
+  }, [
+    undo,
+    redo,
+    selectedIds,
+    recordHistory,
+    pathVectorEditSession,
+    objects,
+    pluginSession,
+    settingsOpen,
+    mattingPanel,
+  ]);
 
   useEffect(() => {
     if (!pathVectorEditSession) return;
@@ -2865,43 +3120,739 @@ export const ImageEditorPage: React.FC = () => {
     setExportModalOpen(true);
   }, []);
 
-  const openSaveToAsset = useCallback(() => {
-    const first = projects[0]?.project_dir;
-    formSave.setFieldsValue({
-      projectDir: assetProjectDir ?? first ?? '',
-    });
-    setSaveToAssetOpen(true);
-  }, [assetProjectDir, formSave, projects]);
-
-  const confirmSaveToAsset = useCallback(async () => {
-    const v = await formSave.validateFields().catch(() => null);
-    if (!v?.projectDir) return;
-    const dataUrl = canvasRef.current?.exportDocPngDataUrl(2);
-    if (!dataUrl) {
-      message.error('导出失败');
-      return;
-    }
-    const raw = stripDataUrlToBase64(dataUrl);
-    const yp = window.yiman?.project;
-    if (!yp?.saveAssetFromBase64) return;
-    const res = await yp.saveAssetFromBase64(v.projectDir, raw, '.png', 'prop');
-    if (!res?.ok) message.error(res?.error ?? '保存失败');
-    else {
-      setAssetProjectDir(v.projectDir);
-      setSaveToAssetOpen(false);
-      message.success('已保存到素材库');
-    }
-  }, [formSave, message]);
-
   const onImageOpenMatting = useCallback((objectId: string) => {
     const obj = objects.find((o) => o.id === objectId && o.type === 'image');
     if (!obj || obj.type !== 'image') return;
     if (!window.yiman?.project?.matteImageFromDataUrl) {
-      message.warning('当前环境不支持抠图主进程接口');
+      message.warning('当前环境不支持抠图接口');
       return;
     }
     setMattingPanel({ objectId });
   }, [objects, message]);
+
+  const pluginImageLayer = useMemo(() => {
+    if (!pluginSession) return undefined;
+    return objects.find(
+      (o): o is EditorImageObject =>
+        o.id === pluginSession.objectId && o.type === 'image',
+    );
+  }, [pluginSession, objects]);
+
+  /** 与旧画布遮罩一致：用源图尺寸与 sourceCrop 把遮罩映射到图层显示框 */
+  const pluginPaintImageLayer = useMemo((): EditorImageObject | null => {
+    if (!pluginSession || !pluginImageLayer) return null;
+    return {
+      ...pluginImageLayer,
+      naturalW: pluginSession.imagePixelW,
+      naturalH: pluginSession.imagePixelH,
+      sourceCrop: pluginSession.sourceCrop,
+    };
+  }, [pluginSession, pluginImageLayer]);
+
+  const activePlugin = useMemo(
+    () =>
+      pluginSession
+        ? imagePlugins.find((plugin) => plugin.id === pluginSession.pluginId) ?? null
+        : null,
+    [pluginSession, imagePlugins],
+  );
+
+  const pluginInstallApplicable =
+    !!pluginSession &&
+    (pluginInstallStatus?.applicable === true || activePlugin?.installStatus?.applicable === true);
+  const pluginInstallInstalled = pluginInstallStatus
+    ? pluginInstallStatus.installed === true
+    : activePlugin?.installStatus?.installed === true;
+  const pluginInstallBlocked = pluginInstallApplicable && !pluginInstallInstalled;
+
+  const pluginRequiresMask =
+    !!pluginSession &&
+    !!activePlugin &&
+    activePlugin.type !== 'llm' &&
+    ((pluginSession.workflow.trim() || activePlugin.workflowTemplate || '').includes(
+      '{{mask_name}}',
+    ) ||
+      (!pluginSession.workflow.trim() && activePlugin.maskRequiredFor.includes('comfyui')));
+  /** 当前插件是否会使用遮罩（需要遮罩 / 工作流引用 mask_name / 声明了红轮廓预处理） */
+  const pluginSupportsMask =
+    !!pluginSession &&
+    !!activePlugin &&
+    (pluginRequiresMask ||
+      (pluginSession.workflow.trim() || activePlugin.workflowTemplate || '').includes(
+        '{{mask_name}}',
+      ) ||
+      !!activePlugin.maskOutline);
+  const showPluginSidebar =
+    !!pluginSession && (pluginSession.showSidebarConfig !== false || pluginInstallBlocked);
+  /**
+   * 画布底部调整条只在需要遮罩/笔刷的插件里显示；提示词修图这类无遮罩、仅一个“开始处理”
+   * 按钮的插件，把运行/应用操作直接放在右侧栏，不再占用画布底部。
+   */
+  const showPluginCanvasBar =
+    !!pluginSession &&
+    pluginSupportsMask &&
+    (pluginSession.showCanvasAdjustBar !== false || !showPluginSidebar);
+
+  const openPluginSettings = useCallback(
+    (tab: 'general' | 'local-comfyui' | 'plugins') => {
+      setSettingsTab(tab);
+      setSettingsOpen(true);
+    },
+    [],
+  );
+
+  /** 安装检查/下载完成或设置保存后：刷新插件列表，并同步当前 adjust 会话的安装状态 */
+  const handlePluginInstallChanged = useCallback(() => {
+    void reloadImagePlugins();
+    const id = pluginSession?.pluginId;
+    if (id) void refreshPluginInstallStatus(id);
+  }, [pluginSession, reloadImagePlugins, refreshPluginInstallStatus]);
+
+  const enterPluginSession = useCallback(
+    async (objectId: string, pluginId: string) => {
+      const obj = objects.find(
+        (o): o is EditorImageObject => o.id === objectId && o.type === 'image',
+      );
+      const plugin = imagePlugins.find((item) => item.id === pluginId);
+      if (!plugin) {
+        message.error('未找到该插件，请刷新页面或检查 plugins/ 目录');
+        return;
+      }
+      if (plugin.enabled === false) {
+        message.error('该插件已禁用，请到「配置 → 插件配置」中启用后再试');
+        return;
+      }
+      if (plugin.compatibility && plugin.compatibility.supported === false) {
+        message.error(
+          `该插件与当前应用版本不兼容：${plugin.compatibility.reason || '版本范围不匹配'}`,
+        );
+        return;
+      }
+      if (!obj) {
+        message.warning('请先选择一张图片图层');
+        return;
+      }
+      if (Math.abs(obj.rotation) > 1e-3) {
+        message.warning('请先复位旋转为 0° 再使用该插件');
+        return;
+      }
+
+      let settings: AISettings | null = null;
+      try {
+        settings = await getAISettings();
+      } catch {
+        settings = null;
+      }
+      const { w, h } = await loadImageSize(obj.src);
+      const pluginCfg = settings?.pluginSettings?.[plugin.id];
+
+      closeZoomBlurDiscardPreview();
+      pluginRunTokenRef.current += 1;
+      setImageCropSession(null);
+      setCanvasEditSession(null);
+      setRemoveWhiteSession(null);
+      setFitImageSession(null);
+      setFitContentSession(null);
+      setPotraceSession(null);
+      setZoomBlurSession(null);
+      setPathVectorEditSession(null);
+      setPathSimplifySession(null);
+      setMattingPanel(null);
+      setPluginResultUrl(null);
+      setPluginError(null);
+      pluginInstallTokenRef.current += 1;
+      setPluginInstallModalOpen(false);
+      setPluginInstallStatus(plugin.installStatus ?? null);
+      setPluginBusy(false);
+      setPluginHasMask(false);
+      setPluginElapsed(0);
+      setPluginSession({
+        pluginId: plugin.id,
+        objectId: obj.id,
+        originalSrc: obj.src,
+        sourceCrop: obj.sourceCrop ? { ...obj.sourceCrop } : undefined,
+        imagePixelW: w,
+        imagePixelH: h,
+        brushRadiusPx: Number.isFinite(Number(pluginCfg?.brushSize))
+          ? Math.max(4, Math.min(120, Number(pluginCfg?.brushSize)))
+          : plugin.defaults.brushSize ?? 40,
+        providerId: pickPluginProviderId(plugin, settings, pluginCfg),
+        prompt: pluginCfg?.prompt?.trim() || plugin.defaults.prompt || '',
+        negativePrompt:
+          pluginCfg?.negativePrompt?.trim() || plugin.defaults.negativePrompt || '',
+        checkpoint: pluginCfg?.checkpoint?.trim() || '',
+        steps: Number.isFinite(Number(pluginCfg?.steps))
+          ? Number(pluginCfg?.steps)
+          : plugin.defaults.steps ?? 24,
+        cfg: Number.isFinite(Number(pluginCfg?.cfg))
+          ? Number(pluginCfg?.cfg)
+          : plugin.defaults.cfg ?? 7,
+        denoise: Number.isFinite(Number(pluginCfg?.denoise))
+          ? Number(pluginCfg?.denoise)
+          : plugin.defaults.denoise ?? 1,
+        workflow: pluginCfg?.workflow?.trim() || '',
+        // 界面不再提供该开关：始终按原图尺寸回贴（保持图层版式不变）。
+        preserveSize: true,
+        showCanvasAdjustBar: pluginCfg?.showCanvasAdjustBar !== false,
+        showSidebarConfig: pluginCfg?.showSidebarConfig !== false,
+      });
+      setSelectedIds([]);
+      const hasInstallPlan =
+        plugin.installStatus?.applicable === true ||
+        (plugin.type === 'local-comfyui' &&
+          ((!!plugin.install?.workflow &&
+            (plugin.install?.models ?? []).some((model) => Boolean(model?.path))) ||
+            (plugin.install?.customNodes ?? []).some((pack) => Boolean(pack?.target))));
+      if (hasInstallPlan) {
+        void refreshPluginInstallStatus(plugin.id);
+      }
+    },
+    [objects, imagePlugins, message, closeZoomBlurDiscardPreview, refreshPluginInstallStatus],
+  );
+
+  const onRunImagePlugin = useCallback(
+    (objectId: string, pluginId: string) => {
+      void enterPluginSession(objectId, pluginId);
+    },
+    [enterPluginSession],
+  );
+
+  const onOpenPluginInstall = useCallback((pluginId: string) => {
+    setUtilityInstallPluginId(pluginId);
+  }, []);
+
+  /** 点击「插件」列表里的提示词画图卡片：在右侧栏进入细节面板（未安装也进入，面板内提供安装检查）。 */
+  const openGenerationPlugin = useCallback(
+    (pluginId: string) => {
+      const plugin = imagePlugins.find((p) => p.id === pluginId);
+      if (!plugin) {
+        message.error('提示词画图插件不可用，请刷新页面或检查 plugins/ 目录');
+        return;
+      }
+      if (plugin.enabled === false) {
+        message.warning('该插件已禁用，请到「配置 → 插件配置」启用并保存');
+        return;
+      }
+      if (plugin.compatibility?.supported === false) {
+        message.warning(
+          `该插件与当前应用版本不兼容：${plugin.compatibility.reason || '版本范围不匹配'}`,
+        );
+        return;
+      }
+      setOutpaintSession(null);
+      setOutpaintError('');
+      setOutpaintBusy(false);
+      setGenerationSession({ pluginId });
+    },
+    [imagePlugins, message],
+  );
+
+  /**
+   * 提示词画图（文生图）：不依赖选中图片；用 1×1 占位图满足通用 provider 约定，
+   * 工作流按 options.width/height 生成，结果插入为新图片图层（必要时扩展画布）。
+   */
+  const runGenerationPlugin = useCallback(
+    async (plugin: ImagePluginInfo, params: GenerationRunParams): Promise<boolean> => {
+      if (plugin.enabled === false) {
+        message.warning('该插件已禁用，请到「配置 → 插件配置」启用并保存');
+        return false;
+      }
+      if (plugin.compatibility?.supported === false) {
+        message.warning(
+          `该插件与当前应用版本不兼容：${plugin.compatibility.reason || '版本范围不匹配'}`,
+        );
+        return false;
+      }
+      if (
+        plugin.installStatus?.applicable === true &&
+        plugin.installStatus?.installed !== true
+      ) {
+        setUtilityInstallPluginId(plugin.id);
+        return false;
+      }
+      try {
+        const res = await runImagePlugin({
+          pluginId: plugin.id,
+          image: TINY_TRANSPARENT_PNG_DATA_URL,
+          provider: { kind: 'comfyui', id: 'local', type: 'local-comfyui' },
+          prompt: params.prompt,
+          options: {
+            width: params.workflowWidth,
+            height: params.workflowHeight,
+            preserveSize: false,
+          },
+        });
+        if (!res.ok) {
+          const msg = res.error || '生成失败';
+          if (isPluginInstallIncompleteError(msg)) {
+            await reloadImagePlugins();
+            setUtilityInstallPluginId(plugin.id);
+          }
+          message.error(msg);
+          return false;
+        }
+        const outputW = Math.max(1, Math.round(params.outputWidth));
+        const outputH = Math.max(1, Math.round(params.outputHeight));
+        let naturalW = outputW;
+        let naturalH = outputH;
+        try {
+          const size = await loadImageSize(res.image);
+          naturalW = size.w;
+          naturalH = size.h;
+        } catch {
+          /* 保留目标尺寸 */
+        }
+        recordHistory();
+        const newDocW = Math.max(docWidth, outputW);
+        const newDocH = Math.max(docHeight, outputH);
+        const base = editorImageFillDocument(res.image, outputW, outputH);
+        const layer: EditorImageObject = {
+          ...base,
+          x: Math.round((newDocW - outputW) / 2),
+          y: Math.round((newDocH - outputH) / 2),
+          width: outputW,
+          height: outputH,
+          naturalW,
+          naturalH,
+        };
+        setObjects((prev) => [...prev, layer]);
+        if (newDocW !== docWidth || newDocH !== docHeight) {
+          setDocWidth(newDocW);
+          setDocHeight(newDocH);
+        }
+        setSelectedIds([layer.id]);
+        message.success(`已生成图片（${outputW} × ${outputH}），已插入为新图层`);
+        return true;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (isPluginInstallIncompleteError(msg)) {
+          await reloadImagePlugins();
+          setUtilityInstallPluginId(plugin.id);
+        }
+        message.error(msg);
+        return false;
+      }
+    },
+    [docWidth, docHeight, reloadImagePlugins, recordHistory, message],
+  );
+
+  /** 扩图卡片：检查安装/启用后进入画布扩图模式（橙色扩图框 + 右侧栏配置）。 */
+  const onOpenOutpaintPlugin = useCallback(
+    (pluginId: string) => {
+      const plugin = imagePlugins.find((p) => p.id === pluginId);
+      if (!plugin) {
+        message.error('扩图插件不可用，请刷新页面或检查 plugins/ 目录');
+        return;
+      }
+      if (plugin.enabled === false) {
+        message.warning('该插件已禁用，请到「配置 → 插件配置」启用并保存');
+        return;
+      }
+      if (plugin.compatibility?.supported === false) {
+        message.warning(
+          `该插件与当前应用版本不兼容：${plugin.compatibility.reason || '版本范围不匹配'}`,
+        );
+        return;
+      }
+      if (!selected || selected.type !== 'image') {
+        message.warning('请先选择要扩图的图片图层');
+        return;
+      }
+      if (Math.abs(selected.rotation ?? 0) > 1e-3) {
+        message.warning('请先复位旋转为 0° 再使用扩图');
+        return;
+      }
+      if (
+        plugin.installStatus?.applicable === true &&
+        plugin.installStatus?.installed !== true
+      ) {
+        setUtilityInstallPluginId(plugin.id);
+        return;
+      }
+      setGenerationSession(null);
+      setInteractionMode('select');
+      setMiddlePanning(false);
+      setOutpaintError('');
+      setOutpaintBusy(false);
+      setOutpaintSession({
+        pluginId,
+        objectId: selected.id,
+        rect: clampOutpaintRect({
+          x: 0,
+          y: 0,
+          w: Math.max(64, Math.round(docWidth)),
+          h: Math.max(64, Math.round(docHeight)),
+        }),
+      });
+    },
+    [imagePlugins, selected, message, docWidth, docHeight],
+  );
+
+  const cancelOutpaintSession = useCallback(() => {
+    if (outpaintBusy) return;
+    setOutpaintSession(null);
+    setOutpaintError('');
+  }, [outpaintBusy]);
+
+  const updateOutpaintRect = useCallback((rect: OutpaintRect) => {
+    setOutpaintError('');
+    setOutpaintSession((prev) =>
+      prev ? { ...prev, rect: clampOutpaintRect(rect) } : prev,
+    );
+  }, []);
+
+  const resetOutpaintToCanvas = useCallback(() => {
+    setOutpaintError('');
+    setOutpaintSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            rect: clampOutpaintRect({
+              x: 0,
+              y: 0,
+              w: Math.max(64, Math.round(docWidth)),
+              h: Math.max(64, Math.round(docHeight)),
+            }),
+          }
+        : prev,
+    );
+  }, [docWidth, docHeight]);
+
+  const expandOutpaint20 = useCallback(() => {
+    setOutpaintError('');
+    setOutpaintSession((prev) =>
+      prev ? { ...prev, rect: expandOutpaintRect20(prev.rect) } : prev,
+    );
+  }, []);
+
+  /** 扩图运行：以橙色扩图框为输出范围合成灰底画布（原图保持原位），结果为新图层并扩展画布。 */
+  const runOutpaintPlugin = useCallback(
+    async (scene: string): Promise<void> => {
+      const session = outpaintSession;
+      if (!session || outpaintBusy) return;
+      const plugin = imagePlugins.find((p) => p.id === session.pluginId);
+      const layer = objects.find(
+        (o): o is EditorImageObject => o.id === session.objectId && o.type === 'image',
+      );
+      if (!plugin || !layer) {
+        setOutpaintError('扩图会话已失效，请重新选择图片并进入扩图');
+        return;
+      }
+      setOutpaintBusy(true);
+      setOutpaintError('');
+      try {
+        const composed = await composeOutpaintImage(layer, session.rect);
+        const res = await runImagePlugin({
+          pluginId: plugin.id,
+          image: composed.image,
+          provider: { kind: 'comfyui', id: 'local', type: 'local-comfyui' },
+          prompt: scene,
+          options: { preserveSize: true },
+        });
+        if (!res.ok) {
+          const msg = res.error || '扩图失败';
+          if (isPluginInstallIncompleteError(msg)) {
+            await reloadImagePlugins();
+            setUtilityInstallPluginId(plugin.id);
+          }
+          setOutpaintError(msg);
+          message.error(msg);
+          return;
+        }
+        const frame = composed.frame;
+        let naturalW = frame.w;
+        let naturalH = frame.h;
+        try {
+          const size = await loadImageSize(res.image);
+          naturalW = size.w;
+          naturalH = size.h;
+        } catch {
+          /* 保留目标尺寸 */
+        }
+        const bounds = outpaintResultBounds(frame, docWidth, docHeight);
+        recordHistory();
+        const base = editorImageFillDocument(res.image, frame.w, frame.h);
+        const resultLayer: EditorImageObject = {
+          ...base,
+          x: bounds.resultX,
+          y: bounds.resultY,
+          width: frame.w,
+          height: frame.h,
+          naturalW,
+          naturalH,
+        };
+        setObjects((prev) => [
+          ...prev.map((o) =>
+            bounds.shiftX || bounds.shiftY
+              ? { ...o, x: o.x + bounds.shiftX, y: o.y + bounds.shiftY }
+              : o,
+          ),
+          resultLayer,
+        ]);
+        if (bounds.docWidth !== docWidth || bounds.docHeight !== docHeight) {
+          setDocWidth(bounds.docWidth);
+          setDocHeight(bounds.docHeight);
+        }
+        setSelectedIds([resultLayer.id]);
+        setOutpaintSession(null);
+        setOutpaintError('');
+        message.success(`扩图完成（${frame.w} × ${frame.h}），已添加为新图层`);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        setOutpaintError(msg);
+        message.error(msg);
+      } finally {
+        setOutpaintBusy(false);
+      }
+    },
+    [
+      outpaintSession,
+      outpaintBusy,
+      imagePlugins,
+      objects,
+      docWidth,
+      docHeight,
+      recordHistory,
+      message,
+      reloadImagePlugins,
+    ],
+  );
+
+  // 从项目列表进入后，等图片与插件元数据都就绪再进入 adjust 模式
+  useEffect(() => {
+    const pending = pendingPluginOpenRef.current;
+    if (!pending || !objects.length || !imagePlugins.length) return;
+    pendingPluginOpenRef.current = null;
+    void enterPluginSession(pending.objectId, pending.pluginId);
+  }, [objects, imagePlugins, enterPluginSession]);
+
+  // 设置保存后（新增/更换 API、启用/禁用插件）同步当前会话的 provider 选择
+  useEffect(() => {
+    if (!pluginSession) return;
+    const plugin = imagePlugins.find((item) => item.id === pluginSession.pluginId);
+    if (!plugin) return;
+    const eligible =
+      plugin.type === 'llm'
+        ? pluginLlmCandidates(plugin, aiConfig).map((model) => model.id)
+        : plugin.type === 'comfyui'
+          ? pluginComfyCandidates(aiConfig).map((item) => item.id)
+          : ['local'];
+    const preferred =
+      plugin.type === 'llm'
+        ? aiConfig?.pluginSettings?.[plugin.id]?.llmModelId
+        : plugin.type === 'comfyui'
+          ? aiConfig?.pluginSettings?.[plugin.id]?.comfyuiConfigId
+          : 'local';
+    const next = eligible.includes(pluginSession.providerId)
+      ? pluginSession.providerId
+      : eligible.includes(preferred ?? '')
+        ? preferred!
+        : eligible[0] ?? (plugin.type === 'local-comfyui' ? 'local' : '');
+    if (next !== pluginSession.providerId) {
+      setPluginSession((prev) =>
+        prev && prev.pluginId === plugin.id ? { ...prev, providerId: next } : prev,
+      );
+    }
+  }, [aiConfig, imagePlugins, pluginSession]);
+
+  // 插件在设置中被禁用/变为不兼容，或图层被删除时退出调整模式
+  useEffect(() => {
+    if (!pluginSession) return;
+    if (!pluginImageLayer) {
+      closePluginSession();
+      return;
+    }
+    const plugin = imagePlugins.find((item) => item.id === pluginSession.pluginId);
+    if (
+      imagePlugins.length > 0 &&
+      (!plugin || plugin.enabled === false || plugin.compatibility?.supported === false)
+    ) {
+      closePluginSession();
+      message.warning('插件已禁用或与当前版本不兼容，已退出调整模式');
+    }
+  }, [pluginSession, pluginImageLayer, imagePlugins, closePluginSession, message]);
+
+  const updatePluginSession = useCallback((patch: Partial<PluginAdjustSession>) => {
+    setPluginSession((prev) => (prev ? { ...prev, ...patch } : prev));
+  }, []);
+
+  const clearPluginMask = useCallback(() => {
+    pluginPaintRef.current?.clearMask();
+    setPluginHasMask(false);
+  }, []);
+
+  const discardPluginResult = useCallback(() => {
+    setPluginResultUrl(null);
+    setPluginError(null);
+    setPluginHasMask(pluginPaintRef.current?.hasMask() ?? false);
+  }, []);
+
+  const runPluginSession = useCallback(async () => {
+    const session = pluginSession;
+    if (!session || pluginBusy) return;
+    const plugin = imagePlugins.find((item) => item.id === session.pluginId);
+    if (!plugin) {
+      message.error('插件不可用');
+      return;
+    }
+    if (pluginInstallBlocked) {
+      setPluginInstallModalOpen(true);
+      return;
+    }
+    if (plugin.type !== 'local-comfyui' && !session.providerId) {
+      message.warning(
+        plugin.type === 'llm'
+          ? '请先在右侧栏选择大模型 API，或到「通用配置」添加可用 API'
+          : '请先在右侧栏选择 ComfyUI 连接，或到「通用配置」添加连接',
+      );
+      return;
+    }
+    if (!session.prompt.trim()) {
+      message.warning('请输入提示词');
+      return;
+    }
+    const trimmedWorkflow = session.workflow.trim();
+    if (plugin.type !== 'llm' && trimmedWorkflow) {
+      try {
+        JSON.parse(trimmedWorkflow);
+      } catch {
+        message.warning('自定义工作流不是有效的 JSON，请检查右侧栏高级设置');
+        return;
+      }
+    }
+    const mask = pluginPaintRef.current?.exportMaskPngDataUrl() ?? null;
+    if (plugin.type !== 'llm') {
+      const effectiveWorkflow = trimmedWorkflow || plugin.workflowTemplate || '';
+      if (effectiveWorkflow.includes('{{mask_name}}') && !mask) {
+        message.warning('请先在画布上涂抹遮罩区域，再开始处理');
+        return;
+      }
+    }
+
+    const kind = plugin.type === 'llm' ? 'llm' : 'comfyui';
+    const providerId =
+      plugin.type === 'llm'
+        ? session.providerId
+        : plugin.type === 'local-comfyui'
+          ? 'local'
+          : session.providerId;
+    const options: {
+      preserveSize: boolean;
+      checkpoint?: string;
+      steps?: number;
+      cfg?: number;
+      denoise?: number;
+      workflow?: string;
+    } = { preserveSize: true };
+    if (plugin.type !== 'llm') {
+      if (session.checkpoint.trim()) options.checkpoint = session.checkpoint.trim();
+      options.steps = session.steps;
+      options.cfg = session.cfg;
+      options.denoise = session.denoise;
+      if (trimmedWorkflow) options.workflow = trimmedWorkflow;
+    }
+
+    const token = ++pluginRunTokenRef.current;
+    pluginStartedAtRef.current = Date.now();
+    setPluginBusy(true);
+    setPluginElapsed(0);
+    setPluginError(null);
+    setPluginResultUrl(null);
+    try {
+      const res = await runImagePlugin({
+        pluginId: plugin.id,
+        image: session.originalSrc,
+        mask,
+        provider: { kind, id: providerId, type: plugin.type },
+        prompt: session.prompt.trim(),
+        negativePrompt:
+          plugin.type !== 'llm' ? session.negativePrompt.trim() || undefined : undefined,
+        options,
+      });
+      if (token !== pluginRunTokenRef.current) return;
+      if (res.ok) {
+        setPluginResultUrl(res.image);
+        message.success(
+          showPluginCanvasBar
+            ? '处理完成，可在画布底部调整条应用结果'
+            : '处理完成，可在右侧栏应用结果',
+        );
+      } else {
+        const errMsg = res.error || '处理失败';
+        if (isPluginInstallIncompleteError(errMsg)) {
+          setPluginError(null);
+          await refreshPluginInstallStatus(plugin.id);
+          setPluginInstallModalOpen(true);
+        } else {
+          setPluginError(errMsg);
+          message.error(errMsg);
+        }
+      }
+    } catch (e) {
+      if (token !== pluginRunTokenRef.current) return;
+      const msg = e instanceof Error ? e.message : String(e);
+      if (isPluginInstallIncompleteError(msg)) {
+        setPluginError(null);
+        await refreshPluginInstallStatus(plugin.id);
+        setPluginInstallModalOpen(true);
+      } else {
+        setPluginError(msg);
+        message.error(msg);
+      }
+    } finally {
+      if (token === pluginRunTokenRef.current) setPluginBusy(false);
+    }
+  }, [
+    pluginSession,
+    pluginBusy,
+    imagePlugins,
+    message,
+    pluginInstallBlocked,
+    refreshPluginInstallStatus,
+    showPluginCanvasBar,
+  ]);
+
+  const applyPluginResult = useCallback(async () => {
+    const session = pluginSession;
+    const resultDataUrl = pluginResultUrl;
+    if (!session || !resultDataUrl) return;
+    const previous = objects.find(
+      (o): o is EditorImageObject =>
+        o.id === session.objectId && o.type === 'image',
+    );
+    if (!previous) {
+      message.warning('原图层已不存在，无法应用结果');
+      closePluginSession();
+      return;
+    }
+    let sameSize = true;
+    try {
+      const [oldSize, newSize] = await Promise.all([
+        loadImageSize(previous.src),
+        loadImageSize(resultDataUrl),
+      ]);
+      sameSize = oldSize.w === newSize.w && oldSize.h === newSize.h;
+    } catch {
+      sameSize = false;
+    }
+    recordHistory();
+    setObjects((prev) =>
+      prev.map((o) => {
+        if (o.id !== session.objectId || o.type !== 'image') return o;
+        return {
+          ...o,
+          src: resultDataUrl,
+          naturalW: undefined,
+          naturalH: undefined,
+          // 结果与输入同尺寸时保留原有裁切框（插件处理只改像素）；尺寸变化时退回完整画面。
+          sourceCrop: sameSize ? o.sourceCrop : undefined,
+        };
+      }),
+    );
+    setSelectedIds([session.objectId]);
+    closePluginSession();
+    message.success('已应用处理结果');
+  }, [pluginSession, pluginResultUrl, objects, recordHistory, closePluginSession, message]);
 
   const confirmNewCanvas = useCallback(() => {
     formNew
@@ -2953,10 +3904,64 @@ export const ImageEditorPage: React.FC = () => {
     if (mattingPanel && !mattingImageLayer) setMattingPanel(null);
   }, [mattingPanel, mattingImageLayer]);
 
+  const utilityInstallPlugin = useMemo(
+    () =>
+      utilityInstallPluginId
+        ? imagePlugins.find((plugin) => plugin.id === utilityInstallPluginId) ?? null
+        : null,
+    [utilityInstallPluginId, imagePlugins],
+  );
+  const generationDetailPlugin = useMemo(
+    () =>
+      generationSession
+        ? imagePlugins.find((plugin) => plugin.id === generationSession.pluginId) ?? null
+        : null,
+    [generationSession, imagePlugins],
+  );
+  useEffect(() => {
+    if (generationSession && !generationDetailPlugin) setGenerationSession(null);
+  }, [generationSession, generationDetailPlugin]);
+  const outpaintLayer = useMemo(() => {
+    if (!outpaintSession) return null;
+    const o = objects.find((x) => x.id === outpaintSession.objectId);
+    return o?.type === 'image' ? o : null;
+  }, [outpaintSession, objects]);
+  const outpaintPlugin = useMemo(
+    () =>
+      outpaintSession
+        ? imagePlugins.find((plugin) => plugin.id === outpaintSession.pluginId) ?? null
+        : null,
+    [outpaintSession, imagePlugins],
+  );
+  useEffect(() => {
+    if (outpaintSession && (!outpaintLayer || !outpaintPlugin)) {
+      setOutpaintSession(null);
+      setOutpaintBusy(false);
+      setOutpaintError('');
+    }
+  }, [outpaintSession, outpaintLayer, outpaintPlugin]);
+
+  const autoSaveText =
+    !historyProjectId || !historyDocReady
+      ? ''
+      : autoSavePhase === 'saving'
+        ? '保存中…'
+        : autoSavePhase === 'saved'
+          ? `已保存 ${formatAutoSaveTime(autoSaveAt)}`
+          : autoSavePhase === 'error'
+            ? '保存失败，点击重试'
+            : '自动保存';
+
   return (
     <div className="yiman-image-editor">
       <EditorHeader
-        onBack={() => navigate(-1)}
+        onBack={() => void goBackToList()}
+        autoSaveStatus={{
+          text: autoSaveText,
+          tone: autoSavePhase,
+          onClick:
+            autoSavePhase === 'error' ? () => void saveHistoryProject() : undefined,
+        }}
         zoomPercentRounded={zoomPercentRounded}
         zoomSelectValue={zoomSelectValue}
         zoomTooltipTitle={zoomTooltipTitle}
@@ -2964,24 +3969,29 @@ export const ImageEditorPage: React.FC = () => {
         onInsertImage={onInsertImageClick}
         onInsertShapePreset={addShapeFromPreset}
         onInsertText={() => addObject(defaultText())}
-        onAiGenerate={() => setAiOpen(true)}
-        aiDisabled={!drawerModelCheck.hasValidModel}
-        aiDisabledReason={
-          drawerModelCheck.missingCapabilityLabels.length ? '请在设置中添加具备「绘图」能力且已填 API 的模型' : undefined
-        }
         onExport={onExport}
-        onSaveToAsset={openSaveToAsset}
-        saveToAssetDisabled={projects.length === 0}
         onOpenNewCanvas={() => setNewCanvasOpen(true)}
         onOpenLocalImage={onOpenLocalImage}
         onOpenFromLibrary={() => setAssetPickOpen(true)}
         libraryDisabled={projects.length === 0}
         onSave={saveHistoryProject}
         hasOpenProject={!!historyProjectId}
+        onOpenSettings={() => openPluginSettings('general')}
         onUndo={undo}
         onRedo={redo}
         undoDisabled={!canUndo}
         redoDisabled={!canRedo}
+        interactionMode={middlePanning ? 'pan' : interactionMode}
+        onInteractionModeChange={(mode) => {
+          setInteractionMode(mode);
+          setMiddlePanning(false);
+        }}
+        canvasCenteredFit={
+          zoomMode === 'fit' &&
+          Math.abs(viewPan.x) < 0.5 &&
+          Math.abs(viewPan.y) < 0.5
+        }
+        onCenterFitCanvas={zoomToFitCanvas}
       />
       <div className="yiman-image-editor-body">
         <EditorWorkspace
@@ -3003,6 +4013,9 @@ export const ImageEditorPage: React.FC = () => {
           onSelectChange={onSelectChange}
           zoom={zoom}
           viewPan={viewPan}
+          interactionMode={interactionMode}
+          onTemporaryPanChange={setMiddlePanning}
+          disableLayerSelection={!!outpaintSession}
           onViewPanGestureDelta={onViewPanGestureDelta}
           onZoomGestureAt={onZoomGestureAt}
           onContextMenu={(e) => setContextMenu(e)}
@@ -3036,6 +4049,17 @@ export const ImageEditorPage: React.FC = () => {
           }
           cropOverlay={
             <>
+              {outpaintSession && outpaintLayer ? (
+                <OutpaintFrameOverlay
+                  rect={outpaintSession.rect}
+                  cx={canvasInset.cx}
+                  cy={canvasInset.cy}
+                  zoom={zoom}
+                  panActive={interactionMode === 'pan' || middlePanning}
+                  onChange={updateOutpaintRect}
+                  onCancel={cancelOutpaintSession}
+                />
+              ) : null}
               {imageCropSession && cropTargetImage && cropEditFrame ? (
                 <ImageCropOverlay
                   session={imageCropSession}
@@ -3224,40 +4248,102 @@ export const ImageEditorPage: React.FC = () => {
                   loading={imageProcessing}
                 />
               ) : null}
-              {lamaEraseSession && lamaPaintImageLayer ? (
-                <LamaErasePaintOverlay
-                  ref={lamaPaintRef}
-                  imageLayer={lamaPaintImageLayer}
+              {pluginSession && pluginPaintImageLayer ? (
+                <PluginPaintOverlay
+                  ref={pluginPaintRef}
+                  imageLayer={pluginPaintImageLayer}
                   cx={canvasInset.cx}
                   cy={canvasInset.cy}
                   zoom={zoom}
-                  imagePixelW={lamaEraseSession.imagePixelW}
-                  imagePixelH={lamaEraseSession.imagePixelH}
-                  brushRadiusPx={lamaEraseSession.brushRadiusPx}
-                  paintingLocked={lamaEraseBusy}
-                  resultPreviewUrl={lamaEraseResultUrl}
-                  onMaskDirty={() => setLamaHasMask(lamaPaintRef.current?.hasMask() ?? false)}
+                  imagePixelW={pluginSession.imagePixelW}
+                  imagePixelH={pluginSession.imagePixelH}
+                  brushRadiusPx={pluginSession.brushRadiusPx}
+                  maskEnabled={pluginSupportsMask}
+                  paintingLocked={pluginBusy}
+                  resultPreviewUrl={pluginResultUrl}
+                  onMaskDirty={() =>
+                    setPluginHasMask(pluginPaintRef.current?.hasMask() ?? false)
+                  }
                 />
               ) : null}
-              {lamaEraseSession ? (
-                <LamaEraseAdjustToolbar
-                  brushRadiusPx={lamaEraseSession.brushRadiusPx}
+              {pluginSession && activePlugin && showPluginCanvasBar ? (
+                <PluginAdjustToolbar
+                  pluginName={activePlugin.name}
+                  typeLabel={IMAGE_PLUGIN_TYPE_LABELS[activePlugin.type] ?? activePlugin.type}
+                  brushRadiusPx={pluginSession.brushRadiusPx}
                   onBrushRadiusChange={(brushRadiusPx) =>
-                    setLamaEraseSession((s) => (s ? { ...s, brushRadiusPx } : s))
+                    updatePluginSession({ brushRadiusPx })
                   }
-                  hasMask={lamaHasMask}
-                  onClearEraser={clearLamaErasePaint}
-                  onStartErase={() => void runLamaInpaint()}
-                  resultReady={!!lamaEraseResultUrl}
-                  onDiscardResult={() => setLamaEraseResultUrl(null)}
-                  onApply={applyLamaErase}
-                  onExitAdjust={exitLamaEraseSession}
-                  eraseLoading={lamaEraseBusy}
+                  hasMask={pluginHasMask}
+                  requiresMask={pluginRequiresMask}
+                  maskSupported={pluginSupportsMask}
+                  busy={pluginBusy}
+                  resultReady={!!pluginResultUrl}
+                  installBlocked={pluginInstallBlocked}
+                  error={pluginError}
+                  elapsedSeconds={pluginElapsed}
+                  onClearMask={clearPluginMask}
+                  onRun={() => void runPluginSession()}
+                  onApply={() => void applyPluginResult()}
+                  onDiscardResult={discardPluginResult}
+                  onExit={closePluginSession}
+                  onOpenInstallCheck={() => setPluginInstallModalOpen(true)}
                 />
               ) : null}
             </>
           }
         />
+        {pluginSession && activePlugin && showPluginSidebar ? (
+          <PluginAdjustSidebar
+            plugin={activePlugin}
+            config={{
+              providerId: pluginSession.providerId,
+              prompt: pluginSession.prompt,
+              negativePrompt: pluginSession.negativePrompt,
+              checkpoint: pluginSession.checkpoint,
+              steps: pluginSession.steps,
+              cfg: pluginSession.cfg,
+              denoise: pluginSession.denoise,
+              workflow: pluginSession.workflow,
+              preserveSize: pluginSession.preserveSize,
+            }}
+            onChange={(patch: Partial<PluginSidebarConfig>) => updatePluginSession(patch)}
+            hasMask={pluginHasMask}
+            busy={pluginBusy}
+            resultReady={!!pluginResultUrl}
+            error={pluginError}
+            installBlocked={pluginInstallBlocked}
+            installStatus={pluginInstallStatus ?? activePlugin.installStatus ?? null}
+            onOpenInstallCheck={() => setPluginInstallModalOpen(true)}
+            onOpenSettings={openPluginSettings}
+            onExit={closePluginSession}
+            showRunActions={!showPluginCanvasBar}
+            onRun={() => void runPluginSession()}
+            onApply={() => void applyPluginResult()}
+            onDiscardResult={discardPluginResult}
+          />
+        ) : generationDetailPlugin ? (
+          <GenerationDetailSidebar
+            plugin={generationDetailPlugin}
+            docWidth={docWidth}
+            docHeight={docHeight}
+            onClose={() => setGenerationSession(null)}
+            onRun={runGenerationPlugin}
+            onOpenInstall={onOpenPluginInstall}
+          />
+        ) : outpaintSession && outpaintLayer && outpaintPlugin ? (
+          <OutpaintSidebar
+            plugin={outpaintPlugin}
+            rect={outpaintSession.rect}
+            busy={outpaintBusy}
+            error={outpaintError}
+            onRectChange={updateOutpaintRect}
+            onToCanvas={resetOutpaintToCanvas}
+            onExpand20={expandOutpaint20}
+            onRun={(scene) => void runOutpaintPlugin(scene)}
+            onExit={cancelOutpaintSession}
+          />
+        ) : (
         <EditorInspector
           selected={selected}
           selectedIds={selectedIds}
@@ -3279,8 +4365,12 @@ export const ImageEditorPage: React.FC = () => {
           onTrimImageTransparentEdges={trimImageTransparentEdges}
           onStartPotraceAdjust={startPotraceAdjust}
           onStartZoomBlurAdjust={startZoomBlurAdjust}
-          onStartLamaEraseAdjust={onStartLamaEraseAdjust}
+          imagePlugins={imagePlugins}
+          onRunImagePlugin={onRunImagePlugin}
+          onOpenGenerationPlugin={openGenerationPlugin}
+          onOpenOutpaintPlugin={onOpenOutpaintPlugin}
           onStartFitImageToCanvas={startFitImageToCanvas}
+          onOpenCanvasShrink={openCanvasShrink}
           onStartFitContent={startFitContentAdjust}
           imageSidebarToolsLocked={
             !!imageCropSession ||
@@ -3290,7 +4380,6 @@ export const ImageEditorPage: React.FC = () => {
             !!zoomBlurSession ||
             !!fitImageSession ||
             !!fitContentSession ||
-            !!lamaEraseSession ||
             !!pathVectorEditSession ||
             !!pathSimplifySession
           }
@@ -3302,8 +4391,7 @@ export const ImageEditorPage: React.FC = () => {
             !!removeWhiteSession ||
             !!potraceSession ||
             !!zoomBlurSession ||
-            !!fitImageSession ||
-            !!lamaEraseSession
+            !!fitImageSession
           }
           onStartImageCrop={startImageCrop}
           onOpenCanvasEdit={openCanvasEdit}
@@ -3334,6 +4422,7 @@ export const ImageEditorPage: React.FC = () => {
           pathSimplifyPanelOpen={!!pathSimplifySession}
           onStartPathSimplify={startPathSimplify}
         />
+        )}
       </div>
 
       {contextMenu && (
@@ -3371,46 +4460,31 @@ export const ImageEditorPage: React.FC = () => {
         exportDefaultStem={exportDefaultStem}
         exportDefaultDir={exportDefaultDir}
         stripDataUrlToBase64Fn={stripDataUrlToBase64}
-        onSuccess={() => message.success('已导出')}
+        onSuccess={(info) => {
+          if (info.mode === 'download') {
+            notification.success({
+              message: '已开始浏览器下载',
+              description: `文件：${info.filename}。请在浏览器的下载栏查看；文件通常保存在系统「下载」文件夹（实际位置由浏览器设置决定）。`,
+              duration: 7,
+            });
+          } else {
+            notification.success({
+              message: '导出完成',
+              description: `已保存到：${info.path}`,
+              duration: 7,
+            });
+          }
+        }}
         onError={(msg) => message.error(msg)}
       />
 
-      <Modal
-        title="安装 IOPaint（智能擦除）"
-        open={lamaInstallModalOpen}
-        centered
-        onCancel={() => setLamaInstallModalOpen(false)}
-        destroyOnHidden
-        footer={[
-          <Button key="close" onClick={() => setLamaInstallModalOpen(false)}>
-            稍后
-          </Button>,
-          <Button key="term" type="primary" onClick={() => void openLamaInstallInTerminal()}>
-            在终端安装并启动
-          </Button>,
-          <Button key="retry" onClick={() => void retryLamaConnection()}>
-            重试连接
-          </Button>,
-        ]}
-      >
-        <p style={{ marginBottom: 0, color: 'rgba(255,255,255,0.75)', lineHeight: 1.6 }}>
-          未在芝绘专用虚拟环境中检测到 IOPaint（PyPI 包名 <code style={{ color: 'rgba(255,255,255,0.9)' }}>iopaint</code>
-          ，旧名 lama-cleaner）。请点击「在终端安装并启动」：终端会先让你按需输入环境设置（代理、镜像等，每行一条 shell；不需要则直接回车），再<strong style={{ fontWeight: 600 }}>仅使用本机已安装的 Python 3.10</strong>
-          （<code style={{ color: 'rgba(255,255,255,0.9)' }}>python3.10</code>
-          ）创建 venv，依次安装 PyTorch（含 macOS MPS）与 <code style={{ color: 'rgba(255,255,255,0.9)' }}>iopaint</code>
-          并启动。
-          在 <strong style={{ fontWeight: 600 }}>Apple Silicon</strong> 上会使用 <strong style={{ fontWeight: 600 }}>MPS</strong> 加速；应用自动拉起服务时同样会在 Apple Silicon 上使用 MPS。
-          若日志里出现 <code style={{ color: 'rgba(255,255,255,0.9)' }}>python3.11</code>
-          、<code style={{ color: 'rgba(255,255,255,0.9)' }}>python3.13</code>
-          等路径或 Pillow 构建失败，说明旧 venv 不是 3.10：请先关闭终端，在访达或终端中删除目录
-          <code style={{ color: 'rgba(255,255,255,0.9)' }}>~/Library/Application Support/芝绘/yiman/venv-lama-cleaner</code>
-          （若数据在备用路径则为 <code style={{ color: 'rgba(255,255,255,0.9)' }}>~/.yiman/venv-lama-cleaner</code>
-          ），并确保已安装 <code style={{ color: 'rgba(255,255,255,0.9)' }}>python3.10</code>
-          （如 <code style={{ color: 'rgba(255,255,255,0.9)' }}>brew install python@3.10</code>
-          ），再点「在终端安装并启动」。
-          首次拉取模型可能较慢，完成后请点击「重试连接」。安装过程中请勿关闭本窗口。
-        </p>
-      </Modal>
+      <CanvasShrinkModal
+        open={canvasShrinkOpen}
+        docWidth={docWidth}
+        docHeight={docHeight}
+        onCancel={() => setCanvasShrinkOpen(false)}
+        onApply={applyCanvasShrink}
+      />
 
       <Modal
         title="图片大于当前画布"
@@ -3451,25 +4525,6 @@ export const ImageEditorPage: React.FC = () => {
                 <Radio value="fit">等比缩放到画布</Radio>
               </Space>
             </Radio.Group>
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      <Modal
-        title="保存到素材库"
-        centered
-        open={saveToAssetOpen}
-        onOk={() => void confirmSaveToAsset()}
-        onCancel={() => setSaveToAssetOpen(false)}
-        destroyOnHidden
-        okText="保存"
-      >
-        <Form form={formSave} layout="vertical">
-          <Form.Item name="projectDir" label="保存到漫剧项目" rules={[{ required: true, message: '请选择项目' }]}>
-            <Select
-              placeholder="选择项目"
-              options={projects.map((p) => ({ value: p.project_dir, label: p.name }))}
-            />
           </Form.Item>
         </Form>
       </Modal>
@@ -3533,50 +4588,37 @@ export const ImageEditorPage: React.FC = () => {
         />
       ) : null}
 
-      <Modal
-        title="AI 生成图片"
-        open={aiOpen}
-        centered
-        confirmLoading={aiLoading}
-        onOk={async () => {
-          const v = await formAi.validateFields().catch(() => null);
-          if (!v || !drawerModelCheck.model) return;
-          setAiLoading(true);
-          try {
-            const res = await generateDrawerImageForEditor(drawerModelCheck.model, v.prompt, {
-              docWidth,
-              docHeight,
-              aspectRatio: 'canvas',
-            });
-            if (!res.ok) {
-              message.error(res.error);
-              return;
-            }
-            await handleInsertImageFromSrc(res.url, {
-              stem: formatExportUnnamedStem(),
-              exportDir: null,
-            });
-            setAiOpen(false);
-            formAi.resetFields();
-            message.success('已插入画布');
-          } finally {
-            setAiLoading(false);
-          }
+      <ApiSettingsModal
+        open={settingsOpen}
+        initialTab={settingsTab}
+        onClose={() => setSettingsOpen(false)}
+        onSaved={() => {
+          handlePluginInstallChanged();
         }}
-        onCancel={() => setAiOpen(false)}
-        destroyOnHidden
-      >
-        <Spin spinning={aiLoading}>
-          <Form form={formAi} layout="vertical">
-            <Form.Item name="prompt" label="描述画面" rules={[{ required: true, message: '请输入内容' }]}>
-              <Input.TextArea rows={4} placeholder="例如：阳光下的卡通小猫，扁平插画" />
-            </Form.Item>
-            <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)' }}>
-              出图比例将尽量接近当前画布 {docWidth}×{docHeight}
-            </div>
-          </Form>
-        </Spin>
-      </Modal>
+      />
+
+      <PluginInstallDialog
+        open={pluginInstallModalOpen}
+        plugin={activePlugin}
+        onClose={() => setPluginInstallModalOpen(false)}
+        onGoToTab={(tab) => {
+          openPluginSettings(tab);
+        }}
+        onPluginsChanged={handlePluginInstallChanged}
+      />
+
+      {utilityInstallPlugin ? (
+        <PluginInstallDialog
+          open
+          plugin={utilityInstallPlugin}
+          onClose={() => setUtilityInstallPluginId(null)}
+          onGoToTab={(tab) => {
+            openPluginSettings(tab);
+          }}
+          onPluginsChanged={handlePluginInstallChanged}
+        />
+      ) : null}
+
     </div>
   );
 };
@@ -3585,7 +4627,9 @@ function AssetThumb({ projectDir, path }: { projectDir: string; path: string }) 
   const [src, setSrc] = useState('');
   useEffect(() => {
     let cancelled = false;
-    window.yiman?.project.getAssetDataUrl(projectDir, path).then((u) => {
+    const getter = window.yiman?.project.getAssetDataUrl;
+    if (!getter) return;
+    getter(projectDir, path).then((u) => {
       if (!cancelled && u) setSrc(u);
     });
     return () => {
@@ -3624,8 +4668,13 @@ function AssetPickModal({
       return;
     }
     setLoading(true);
-    window.yiman?.project
-      ?.getAssets(projectDir)
+    const getter = window.yiman?.project.getAssets;
+    if (!getter) {
+      setAssets([]);
+      setLoading(false);
+      return;
+    }
+    getter(projectDir)
       .then((list) => {
         const imgs = (list ?? []).filter((a: { path: string }) => /\.(png|jpg|jpeg|gif|webp)$/i.test(a.path));
         setAssets(imgs);
@@ -3661,7 +4710,7 @@ function AssetPickModal({
                 }}
                 onClick={async () => {
                   if (!projectDir) return;
-                  const url = await window.yiman?.project.getAssetDataUrl(projectDir, a.path);
+                  const url = await window.yiman?.project.getAssetDataUrl?.(projectDir, a.path);
                   if (!url) {
                     message.error('读取素材失败');
                     return;

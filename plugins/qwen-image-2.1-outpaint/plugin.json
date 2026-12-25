@@ -1,0 +1,161 @@
+{
+  "id": "qwen-image-2.1-outpaint",
+  "name": "扩图 Qwen-Image",
+  "version": "1.0.0",
+  "order": 5,
+  "description": "基于 PrunaAI/P-Q-Image-2.1-Outpaint（LoRA）+ Qwen-Image-2.1 的向外扩图插件：在画布上用橙色扩图框直接拖拽/缩放目标范围（无旋转、可移到画布外），灰色区域交给模型向四周延展；右侧栏设置目标尺寸、扩图到画布、向外扩 20% 与场景描述；尽量保持原图像素不变、光影一致；提供 6 步 fast 版本。标记：扩图、外扩、Qwen-Image 2.1。",
+  "capability": "image_outpaint",
+  "capabilityLabel": "扩图",
+  "tags": ["扩图", "外扩", "Qwen-Image 2.1"],
+  "keywords": ["扩图", "外扩", "Outpaint", "P-Q-Image-2.1-Outpaint", "Qwen-Image 2.1", "6-step"],
+  "type": "local-comfyui",
+  "providers": ["comfyui"],
+  "maskRequiredFor": [],
+  "entry": "index.mjs",
+  "workflow": "workflows/qwen-image-2.1-outpaint.api.json",
+  "engines": { "app": ">=0.1.0 <0.2.0", "pluginApi": 1 },
+  "hardware": {
+    "quantization": "int8",
+    "label": "INT8（Qwen-Image 2.1 扩散 + Qwen3-VL 8B INT8）",
+    "minVramGb": 12,
+    "recommendedVramGb": 16,
+    "notes": "扩散模型与 Qwen3-VL 8B 文本/视觉编码器均使用 INT8 量化权重（另有 bf16 VAE 与 6 步蒸馏 LoRA）；显存不足时 ComfyUI 可 offload 到内存，但 12 GB 以下无法可靠运行。8 GB 显卡没有更低的量化版本可匹配。"
+  },
+  "source": {
+    "modelRepo": "https://huggingface.co/PrunaAI/P-Q-Image-2.1-Outpaint",
+    "comfyRepo": "https://huggingface.co/PrunaAI/P-Q-Image-2.1-Outpaint-Comfy",
+    "baseRepo": "https://huggingface.co/Qwen/Qwen-Image-2.1",
+    "license": "Qwen RESEARCH LICENSE AGREEMENT（Qwen-Image-2.1 衍生作品；使用前请阅读原仓库许可）"
+  },
+  "defaults": {
+    "prompt": "",
+    "preserveSize": true,
+    "steps": 6,
+    "cfg": 1,
+    "denoise": 1
+  },
+  "ui": {
+    "imageLayerTool": true,
+    "projectEntry": false,
+    "hideAdvancedParams": true,
+    "outpaint": true
+  },
+  "adjustPanel": {
+    "canvas": {
+      "title": "扩图 Qwen-Image",
+      "description": "点击右侧栏「扩图 Qwen-Image」进入画布扩图模式：画布显示橙色扩图框（8 向手柄 + 拖动，无旋转、可拖到画布外），普通图层选择/resize 框隐藏；灰色区域为待扩图范围；配置在右侧栏。"
+    },
+    "sidebar": {
+      "title": "扩图 Qwen-Image · 右侧栏配置",
+      "description": "扩图侧栏包含目标尺寸、「扩图到画布」、「向外扩 20%」、可选场景描述与开始扩图按钮；橙色扩图框可在画布上直接拖拽/缩放，移到画布外可扩展目标范围。"
+    }
+  },
+  "install": {
+    "kind": "local-comfyui",
+    "models": [
+      {
+        "id": "qwen-image-2.1-int8",
+        "name": "Qwen-Image 2.1 扩散模型（INT8）",
+        "kind": "diffusion_model",
+        "required": true,
+        "location": "models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "path": "models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "sizeBytes": 7256783064,
+        "sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "note": "与其它 Qwen-Image 2.1 插件共用（约 6.76 GiB）；已安装过可直接复用。"
+      },
+      {
+        "id": "qwen3vl-8b-int8",
+        "name": "Qwen3-VL 8B 文本/视觉编码器（INT8）",
+        "kind": "text_encoder",
+        "required": true,
+        "location": "models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "path": "models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "sizeBytes": 9350798360,
+        "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "note": "与其它 Qwen-Image 2.1 插件共用（约 8.71 GiB）。"
+      },
+      {
+        "id": "qwen-image-2.1-vae",
+        "name": "Qwen-Image 2.1 VAE",
+        "kind": "vae",
+        "required": true,
+        "location": "models/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "path": "models/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "sizeBytes": 675509688,
+        "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "note": "与其它 Qwen-Image 2.1 插件共用（约 644 MiB）。"
+      },
+      {
+        "id": "pruna-distill-6step-lora",
+        "name": "Pruna 6 步蒸馏 LoRA（v0.2）",
+        "kind": "lora",
+        "required": true,
+        "location": "models/loras/p_q_image_2.1_6_steps_v0.2_comfyui_bf16.safetensors",
+        "path": "models/loras/p_q_image_2.1_6_steps_v0.2_comfyui_bf16.safetensors",
+        "sizeBytes": 344061256,
+        "sha256": "683877d06c234b8bd8b870855b38b914642a41d050593db7661faf57d66596b0",
+        "url": "https://huggingface.co/PrunaAI/P-Q-Image-2.1-Comfy/resolve/main/p_q_image_2.1_6_steps_v0.2_comfyui_bf16.safetensors",
+        "note": "Pruna 6 步蒸馏 LoRA（约 328 MiB），配 outpaint LoRA 使用；固定 1.0。与其它 Qwen 插件共用。"
+      },
+      {
+        "id": "pruna-outpaint-6step-lora",
+        "name": "P-Q-Image-2.1-Outpaint 6 步 LoRA（v0.2）",
+        "kind": "lora",
+        "required": true,
+        "location": "models/loras/p_q_image_2.1_outpaint_6_steps_v0.2_comfyui_bf16.safetensors",
+        "path": "models/loras/p_q_image_2.1_outpaint_6_steps_v0.2_comfyui_bf16.safetensors",
+        "sizeBytes": 167848728,
+        "sha256": "59f05e9e9ae333076e8959f966e57f81fbabeb6139c2e3587dd44e078af6fc74",
+        "url": "https://huggingface.co/PrunaAI/P-Q-Image-2.1-Outpaint-Comfy/resolve/main/p_q_image_2.1_outpaint_6_steps_v0.2_comfyui_bf16.safetensors",
+        "note": "PrunaAI/P-Q-Image-2.1-Outpaint 的 6 步 fast 版 ComfyUI LoRA（v0.2，约 160 MiB），固定 strength 1.0。Pruna 仓库为门控仓库，安装器直连失败时会自动尝试 hf-mirror 同路径（该镜像可直接下载）；仍校验大小与 SHA-256。"
+      }
+    ],
+    "workflow": {
+      "id": "qwen-image-2.1-outpaint-api",
+      "name": "扩图 Qwen-Image（6 步 + Outpaint LoRA）· API 工作流",
+      "source": "workflows/qwen-image-2.1-outpaint.api.json",
+      "target": "user/default/workflows/moguya/qwen-image-2.1-outpaint.api.json",
+        "note": "17 节点 API 工作流：Qwen-Image-2.1 + 6 步蒸馏 LoRA + Outpaint 6 步 LoRA + TextEncodeQwenImage21(image_1=已合成灰底画布) + 6 步 ManualSigmas + ImageScale 回写；无需 Pruna 自定义 OutpaintCanvas 节点（宿主/画布扩图模式已等价合成灰底画布与指令）。"
+    },
+    "methods": [
+      {
+        "id": "auto-install",
+        "label": "在 ComfyUI 内安装/复用模型与工作流（自动下载缺失项）",
+        "where": "local-comfyui",
+        "description": "先填写「本地 ComfyUI → 安装目录」，然后在插件详细配置（配置 → 插件配置 → 扩图 Qwen-Image → 详细配置）的「安装检查」中确认缺失项并下载；安装完成后点击右侧栏卡片进入画布扩图模式。已安装「物体移除 Qwen-Image」插件时基础文件直接复用，通常只需补 Outpaint LoRA 与工作流。",
+        "steps": [
+          "打开「配置 → 本地 ComfyUI」，填写 ComfyUI 安装目录并保存",
+          "在「配置 → 插件配置 → 扩图 Qwen-Image → 详细配置」点击「安装检查」，确认并下载缺失文件",
+          "等待模型下载校验完成；工作流复制到 user/default/workflows/moguya/",
+          "在 ComfyUI 中刷新模型列表或重启；选中图片图层 → 右侧栏「扩图 Qwen-Image」"
+        ]
+      },
+      {
+        "id": "manual-install",
+        "label": "手动准备模型文件（已自行下载）",
+        "where": "comfyui",
+        "description": "按清单把 Qwen-Image-2.1 系列模型与 Outpaint LoRA 放入 ComfyUI 对应目录并点击「检查安装」。",
+        "steps": [
+          "把 qwen_image_2.1_int8_convrot.safetensors 放到 models/diffusion_models/",
+          "把 qwen3vl_8b_int8_convrot.safetensors 放到 models/text_encoders/；qwen_image_2.1_vae_bf16.safetensors 放到 models/vae/",
+          "把 p_q_image_2.1_6_steps_v0.2_comfyui_bf16.safetensors 与 p_q_image_2.1_outpaint_6_steps_v0.2_comfyui_bf16.safetensors 放到 models/loras/",
+          "回到插件详细配置点击「检查安装」，确认文件与工作流均已安装",
+          "选中图片图层 → 右侧栏「扩图 Qwen-Image」进入画布扩图模式（橙色扩图框 + 右侧栏配置）"
+        ]
+      }
+    ],
+    "notes": [
+      "模型与许可：PrunaAI/P-Q-Image-2.1-Outpaint 与 -Comfy（6 步 fast 版 LoRA）；基础模型 Qwen/Qwen-Image-2.1（Qwen RESEARCH LICENSE AGREEMENT）。使用前请阅读原仓库许可。",
+      "扩图原理（与官方 OutpaintCanvas 节点等价，由宿主/画布扩图模式实现）：以橙色扩图框为输出范围铺纯灰 (128,128,128) 画布，原图保持画布原位不缩放地画入；框内未被原图覆盖的灰色区域即待生成。提示词固定为 “Outpaint the image: replace the solid gray areas with a seamless continuation of the scene, keeping the existing picture unchanged.”，可追加 Scene: <场景描述>。模型会延续光影/透视/纹理，原图像素保持不变。",
+      "工作流使用 Qwen-Image-2.1 + 6 步蒸馏 LoRA + Outpaint 6 步 LoRA（均 strength 1.0）+ 6 步 ManualSigmas + euler + CFG 1；无需安装 Pruna 的 OutpaintCanvas 自定义节点（插件不复制 custom_nodes）。",
+      "画布扩图模式：进入后隐藏普通组件选择/resize 框，画布上显示橙色扩图框（与组件选择/resize 类似的 8 向手柄 + 框内拖动，无旋转；可拖到画布外）。右侧栏配置目标宽高、「扩图到画布」（复位为当前画布）、「向外扩 20%」、场景描述与开始扩图；顶栏手形或按住鼠标中键可平移浏览画布，平移时扩图框目标尺寸不变。",
+      "应用后生成结果为整幅目标范围图片，插入为新图层（原图层保留在下层，可撤销）。目标范围超出当前画布时会自动扩展文档，并把已有图层平移到新画布坐标（结果图层落在橙色框的位置）。",
+      "安装体积：若尚未安装过 Qwen-Image 2.1 系列模型，共 5 个文件约 16.7 GiB + 工作流；已安装物体移除插件时基础文件已存在，通常只缺 Outpaint LoRA（约 160 MiB，约 168 MB）与工作流。",
+      "Outpaint LoRA 源仓库可能要求登录/同意许可：安装器直连失败会自动回退 hf-mirror（已验证该镜像可下载同文件），并严格校验大小 167,848,728 字节与 SHA-256；工作流与其它模型仍在本地 ComfyUI 目录写入。"
+    ]
+  }
+}

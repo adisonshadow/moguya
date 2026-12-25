@@ -1,0 +1,29 @@
+# DSH bundle patch for the local Moguya image editor integration.
+#
+# Row 1 connects the Moguya MCP gateway over stdio. DSH starts the gateway
+# on demand, so no long-running daemon is needed. Absolute paths target this
+# machine (D:/DEV/moguya + the verified Node.js install); adjust them for
+# another checkout, or switch to the Streamable HTTP endpoint documented in
+# README.md.
+#
+# Row 2 activates this package's Host entry, which registers the bundled
+# `moguya` skill on ctx.skills.
+- insert:
+    - id: moguya-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: moguya
+        transport: stdio
+        command: 'C:/Program Files/nodejs/node.exe'
+        args:
+          - 'D:/DEV/moguya/scripts/moguya-mcp-stdio.mjs'
+        cwd: 'D:/DEV/moguya'
+        toolLoading: eager
+        failOnStartupError: false
+        startupTimeoutMs: 30000
+        toolCallTimeoutMs: 1900000
+        reconnect:
+          enabled: true
+    - id: moguya-agent-skill
+      name: '@local/moguya'
+      config: {}

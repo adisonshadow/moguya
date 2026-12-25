@@ -9,6 +9,14 @@
   "scripts": {
     "dev": "vite",
     "dev:web": "vite --config vite.config.web.ts",
+    "build:web": "vite build --config vite.config.web.ts",
+    "preview:web": "vite preview --config vite.config.web.ts",
+    "start:web": "node server/index.mjs",
+    "web": "pnpm build:web && pnpm start:web",
+    "moguya:mcp": "node scripts/moguya-mcp.mjs",
+    "moguya:mcp:stdio": "node scripts/moguya-mcp-stdio.mjs",
+    "test": "node --test \"tests/**/*.test.mjs\"",
+    "test:e2e": "pnpm build:web && node tests/e2e.web.mjs",
     "build": "vite build && ELECTRON_BUILDER_CACHE=\"$HOME/Library/Caches/electron-builder-user\" electron-builder",
     "patch:app": "node scripts/patch-app.mjs",
     "typecheck": "tsc --noEmit",
@@ -25,6 +33,12 @@
       "dist",
       "dist-electron",
       "electron/models/**"
+    ],
+    "extraResources": [
+      {
+        "from": "plugins",
+        "to": "plugins"
+      }
     ],
     "asarUnpack": [
       "electron/models/**"
@@ -44,13 +58,11 @@
   },
   "dependencies": {
     "@ant-design/icons": "^6.1.0",
-    "@volcengine/openapi": "1.36.2",
     "antd": "^6.2.2",
     "better-sqlite3": "12.9.0",
     "classnames": "^2.5.1",
     "font-list": "^2.0.2",
     "konva": "^10.2.3",
-    "onnxruntime-node": "^1.24.1",
     "paper": "^0.12.18",
     "pdf-lib": "^1.17.1",
     "react": "^19.2.4",
@@ -61,14 +73,16 @@
   },
   "devDependencies": {
     "@electron/rebuild": "^3.7.0",
+    "@tailwindcss/postcss": "^4.1.18",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^25.1.0",
     "@types/react": "^19.2.10",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.2",
-    "@tailwindcss/postcss": "^4.1.18",
     "autoprefixer": "^10.4.23",
     "electron": "^40.1.0",
     "electron-builder": "^26.4.0",
+    "playwright-core": "^1.66.1",
     "postcss": "^8.5.6",
     "tailwindcss": "^4.1.18",
     "typescript": "^5.9.3",

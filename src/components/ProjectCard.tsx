@@ -3,7 +3,7 @@
  * 封面：cover.png 存在项目目录下，通过 fs.readFileAsDataUrl 读取为 data URL。
  */
 import React, { useEffect, useState } from 'react';
-import { Card, Dropdown, Typography, App } from 'antd';
+import { Card, Dropdown, Typography } from 'antd';
 import { FolderOpenOutlined, DeleteOutlined, MoreOutlined, EditOutlined, PictureOutlined } from '@ant-design/icons';
 import type { ImageProjectItem } from '@/types/project';
 
@@ -27,11 +27,15 @@ function formatTime(iso: string): string {
 
 const ProjectCard: React.FC<Props> = ({ project, onOpen, onDelete, onRename }) => {
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
-  const { message } = App.useApp();
 
   useEffect(() => {
     let cancelled = false;
     const loadCover = async () => {
+      // 本地 Web 模式直接给封面 URL；Electron 仍经 fs 读取项目目录中的 cover.png。
+      if (project.cover_url) {
+        setCoverUrl(project.cover_url);
+        return;
+      }
       if (!project.cover_path || !window.yiman?.fs?.pathJoin || !window.yiman?.fs?.readFileAsDataUrl) {
         return;
       }
@@ -49,7 +53,7 @@ const ProjectCard: React.FC<Props> = ({ project, onOpen, onDelete, onRename }) =
     return () => {
       cancelled = true;
     };
-  }, [project.project_dir, project.cover_path]);
+  }, [project.project_dir, project.cover_path, project.cover_url]);
 
   return (
     <Card
@@ -94,7 +98,7 @@ const ProjectCard: React.FC<Props> = ({ project, onOpen, onDelete, onRename }) =
           <MoreOutlined />
         </Dropdown>,
       ]}
-      bodyStyle={{ padding: '10px 12px' }}
+      styles={{ body: { padding: '10px 12px' } }}
     >
       <Text
         strong

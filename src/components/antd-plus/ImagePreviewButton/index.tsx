@@ -38,12 +38,15 @@ export function ImagePreviewButton({
     },
   };
 
-  const trigger = React.cloneElement(children, {
+  const trigger = React.cloneElement(
+    children as React.ReactElement<{ onClick?: (e: React.MouseEvent) => void }>,
+    {
     onClick: (e: React.MouseEvent) => {
       (children.props as { onClick?: (e: React.MouseEvent) => void }).onClick?.(e);
       setOpen(true);
     },
-  });
+    },
+  );
 
   return (
     <>

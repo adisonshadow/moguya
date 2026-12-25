@@ -1,0 +1,149 @@
+{
+  "id": "qwen-image-2.1-prompt-edit",
+  "name": "提示词修图 Qwen-Image",
+  "version": "1.0.0",
+  "order": 4,
+  "description": "基于 Qwen-Image-2.1 的提示词修图插件：用自然语言编辑指令修改整张图片（无需遮罩），保留未涉及区域与画面结构；使用 Pruna 6 步蒸馏 LoRA 加速。标记：提示词修图、图像编辑、Qwen-Image 2.1。",
+  "capability": "image_edit",
+  "capabilityLabel": "提示词修图",
+  "tags": ["提示词修图", "图像编辑", "Qwen-Image 2.1"],
+  "keywords": ["提示词修图", "图像编辑", "Qwen-Image 2.1", "instruction edit", "image edit"],
+  "type": "local-comfyui",
+  "providers": ["comfyui"],
+  "maskRequiredFor": [],
+  "entry": "index.mjs",
+  "workflow": "workflows/qwen-image-2.1-prompt-edit.api.json",
+  "engines": { "app": ">=0.1.0 <0.2.0", "pluginApi": 1 },
+  "hardware": {
+    "quantization": "int8",
+    "label": "INT8（Qwen-Image 2.1 扩散 + Qwen3-VL 8B INT8）",
+    "minVramGb": 12,
+    "recommendedVramGb": 16,
+    "notes": "扩散模型与 Qwen3-VL 8B 文本/视觉编码器均使用 INT8 量化权重（另有 bf16 VAE 与 6 步蒸馏 LoRA）；显存不足时 ComfyUI 可 offload 到内存，但 12 GB 以下无法可靠运行。8 GB 显卡没有更低的量化版本可匹配。"
+  },
+  "source": {
+    "modelRepo": "https://huggingface.co/Qwen/Qwen-Image-2.1",
+    "distillRepo": "https://huggingface.co/PrunaAI/P-Q-Image-2.1-Comfy",
+    "license": "Qwen RESEARCH LICENSE AGREEMENT（Qwen-Image-2.1 衍生作品；使用前请阅读原仓库许可）"
+  },
+  "defaults": {
+    "prompt": "Refine the image naturally: improve the lighting, colors and fine details while keeping the subject, composition and all original elements unchanged.",
+    "preserveSize": true,
+    "brushSize": 56,
+    "steps": 6,
+    "cfg": 1,
+    "denoise": 1
+  },
+  "ui": {
+    "imageLayerTool": true,
+    "projectEntry": true,
+    "hideAdvancedParams": true
+  },
+  "adjustPanel": {
+    "canvas": {
+      "title": "提示词修图 Qwen-Image · 画布调整条",
+      "description": "此插件不使用遮罩：直接在右侧栏写修图指令，点击开始处理；结果会作为整图编辑返回。",
+      "controls": ["run", "apply", "exit"]
+    },
+    "sidebar": {
+      "title": "提示词修图 Qwen-Image · 右侧栏配置",
+      "description": "用自然语言描述要如何修改图片，例如“把背景换成傍晚的海边，保留人物不变”“把外套换成红色”。Qwen-Image-2.1 会理解指令并编辑整图；无需涂抹遮罩。",
+      "controls": ["prompt", "preserveSize"]
+    }
+  },
+  "install": {
+    "kind": "local-comfyui",
+    "models": [
+      {
+        "id": "qwen-image-2.1-int8",
+        "name": "Qwen-Image 2.1 扩散模型（INT8）",
+        "kind": "diffusion_model",
+        "required": true,
+        "location": "models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "path": "models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "sizeBytes": 7256783064,
+        "sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "note": "与「物体移除 Qwen-Image」插件共用的基础扩散模型（Comfy-Org 分发，约 6.76 GiB）；已安装过可直接复用。"
+      },
+      {
+        "id": "qwen3vl-8b-int8",
+        "name": "Qwen3-VL 8B 文本/视觉编码器（INT8）",
+        "kind": "text_encoder",
+        "required": true,
+        "location": "models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "path": "models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "sizeBytes": 9350798360,
+        "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "note": "与其它 Qwen-Image 2.1 插件共用（约 8.71 GiB）。"
+      },
+      {
+        "id": "qwen-image-2.1-vae",
+        "name": "Qwen-Image 2.1 VAE",
+        "kind": "vae",
+        "required": true,
+        "location": "models/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "path": "models/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "sizeBytes": 675509688,
+        "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "note": "与其它 Qwen-Image 2.1 插件共用（约 644 MiB）。"
+      },
+      {
+        "id": "pruna-distill-6step-lora",
+        "name": "Pruna 6 步蒸馏 LoRA（v0.2）",
+        "kind": "lora",
+        "required": true,
+        "location": "models/loras/p_q_image_2.1_6_steps_v0.2_comfyui_bf16.safetensors",
+        "path": "models/loras/p_q_image_2.1_6_steps_v0.2_comfyui_bf16.safetensors",
+        "sizeBytes": 344061256,
+        "sha256": "683877d06c234b8bd8b870855b38b914642a41d050593db7661faf57d66596b0",
+        "url": "https://huggingface.co/PrunaAI/P-Q-Image-2.1-Comfy/resolve/main/p_q_image_2.1_6_steps_v0.2_comfyui_bf16.safetensors",
+        "note": "Pruna 6 步蒸馏 LoRA（约 328 MiB），支持文生图与图像编辑；固定 strength 1.0，配 6 步 ManualSigmas、euler、CFG 1。与其它 Qwen 插件共用。"
+      }
+    ],
+    "workflow": {
+      "id": "qwen-image-2.1-prompt-edit-api",
+      "name": "提示词修图 Qwen-Image · API 工作流",
+      "source": "workflows/qwen-image-2.1-prompt-edit.api.json",
+      "target": "user/default/workflows/moguya/qwen-image-2.1-prompt-edit.api.json",
+      "note": "安装时复制到 ComfyUI 的 user/default/workflows/moguya/；16 节点：Qwen-Image-2.1 + 6 步蒸馏 LoRA + TextEncodeQwenImage21 图像指令编辑 + 6 步 ManualSigmas。"
+    },
+    "methods": [
+      {
+        "id": "auto-install",
+        "label": "在 ComfyUI 内安装/复用模型与工作流（自动下载缺失项）",
+        "where": "local-comfyui",
+        "description": "先填写「本地 ComfyUI → 安装目录」，然后在插件详细配置或画布右侧栏「安装检查」中确认缺失项并下载。若已安装「物体移除 Qwen-Image」插件，4 个模型/LoRA 会直接复用，只补工作流。",
+        "steps": [
+          "打开「配置 → 本地 ComfyUI」，填写 ComfyUI 安装目录并保存",
+          "回到本插件详细配置 → 安装检查（或画布右侧栏的安装检查），点击「下载并安装缺失文件」并确认",
+          "等待模型下载校验完成；工作流复制到 user/default/workflows/moguya/",
+          "在 ComfyUI 中刷新模型列表或重启后即可使用；不需要额外自定义节点"
+        ]
+      },
+      {
+        "id": "manual-install",
+        "label": "手动准备模型文件（已自行下载）",
+        "where": "comfyui",
+        "description": "已下载 Qwen-Image-2.1 系列文件时，按清单放入 ComfyUI 对应目录并点击「检查安装」。",
+        "steps": [
+          "把 qwen_image_2.1_int8_convrot.safetensors 放到 models/diffusion_models/",
+          "把 qwen3vl_8b_int8_convrot.safetensors 放到 models/text_encoders/；qwen_image_2.1_vae_bf16.safetensors 放到 models/vae/",
+          "把 p_q_image_2.1_6_steps_v0.2_comfyui_bf16.safetensors 放到 models/loras/",
+          "回到插件详细配置点击「检查安装」，确认文件与工作流均已安装",
+          "在画布选中图片图层 → 右侧栏「提示词修图 Qwen-Image」→ 写修图指令后开始处理"
+        ]
+      }
+    ],
+    "notes": [
+      "模型与许可：Qwen-Image-2.1（https://huggingface.co/Qwen/Qwen-Image-2.1 ，Qwen RESEARCH LICENSE AGREEMENT）与 PrunaAI/P-Q-Image-2.1-Comfy 6 步蒸馏 LoRA；使用前请阅读原仓库许可。",
+      "本插件无需遮罩：Qwen-Image-2.1 直接读取原图 + 自然语言修图指令（TextEncodeQwenImage21，resolution=0 保持原图尺寸），结果按原尺寸回贴。",
+      "默认 6 步快速模式：Pruna v0.2 6-step 蒸馏 LoRA 1.0 + ManualSigmas + euler + CFG 1，接口与原图一致（16 节点，无自定义节点）。提示词越具体，改动越可控；请描述要保留的内容。",
+      "修图属于整图生成式编辑：即使提示词只说修改局部，未提及的细节也可能有轻微变化；对需要严格保持原图的局部修改，可改用「物体移除 Qwen-Image」（红轮廓限定）或「局部重绘 FLUX.1」（遮罩限定）。",
+      "安装体积：若尚未安装过 Qwen-Image 2.1 系列模型，共 4 个文件约 16.4 GiB + 工作流；已安装物体移除插件则这些文件已存在，可直接复用。",
+      "下载支持 MOGUYA_HF_ENDPOINT 镜像与 hf-mirror 兜底；安装器只写入本地 ComfyUI 的 models/ 与 user/default/workflows/moguya/，不会启动或重启 ComfyUI。"
+    ]
+  }
+}

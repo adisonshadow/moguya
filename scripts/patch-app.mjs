@@ -28,8 +28,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BLOCK_SIZE = 4 * 1024 * 1024;
 const SYNC_PREFIXES = ['dist/', 'dist-electron/'];
-// dist / dist-electron 内的文件是否要 asarUnpack。目前全走 asar（含 ai-server，
-// 因为 ELECTRON_RUN_AS_NODE 模式下 asar 可读、node_modules 解析正常）。
+// dist / dist-electron 内的文件是否要 asarUnpack。目前全走 asar。
+// 注意：plugins/ 通过 extraResources 安装到 resources/plugins，不由本脚本同步；
+// 插件有变化时请走完整 `pnpm build`。
 const UNPACKED_PREFIXES = [];
 const DEFAULT_APP = '/Applications/蘑菇鸭.app';
 

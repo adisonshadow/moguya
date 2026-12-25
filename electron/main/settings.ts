@@ -21,18 +21,46 @@ export interface AIModelConfig {
   isLocal?: boolean;
   /** MiniMax 音色复刻 / 音色设计 API 必填 GroupId */
   minimaxGroupId?: string;
+  /** 图像编辑协议：openai-images（默认）或 openai-chat */
+  protocol?: 'openai-images' | 'openai-chat';
 }
 
-export type AIMattingProvider = 'volcengine';
-
-export interface AIMattingConfig {
+/** ComfyUI 连接（图像插件通过 ComfyUI HTTP API 执行工作流） */
+export interface ComfyUIConfig {
   id: string;
   name?: string;
-  provider: AIMattingProvider;
-  accessKeyId: string;
-  secretAccessKey: string;
-  region?: string;
+  baseUrl: string;
+  apiKey?: string;
   enabled?: boolean;
+  defaultCheckpoint?: string;
+}
+
+/** 本地 ComfyUI 配置（供 local-comfyui 类型插件使用） */
+export interface LocalComfyuiConfig {
+  enabled: boolean;
+  baseUrl: string;
+  apiKey?: string;
+  defaultCheckpoint?: string;
+  installDir?: string;
+}
+
+/** 单个插件的启用状态与默认配置 */
+export interface PluginUserConfig {
+  enabled?: boolean;
+  llmModelId?: string;
+  comfyuiConfigId?: string;
+  prompt?: string;
+  negativePrompt?: string;
+  checkpoint?: string;
+  steps?: number;
+  cfg?: number;
+  denoise?: number;
+  workflow?: string;
+  preserveSize?: boolean;
+  brushSize?: number;
+  showCanvasAdjustBar?: boolean;
+  showSidebarConfig?: boolean;
+  seed?: number;
 }
 
 /** 本地 TTS 单模型配置（与渲染进程 types/settings 对齐） */
@@ -142,6 +170,7 @@ export interface NovelWriterConfig {
   coverImageCount: number;
   /** 封面助手：提示词中带「作者 xxx」署名 */
   authorName?: string;
+  defaultWorkDir?: string;
 }
 
 function normalizeNovelWriterAuthorName(raw: unknown): string | undefined {
@@ -156,7 +185,12 @@ function normalizeNovelWriterAuthorName(raw: unknown): string | undefined {
 
 export interface AISettings {
   models: AIModelConfig[];
-  aiMattingConfigs?: AIMattingConfig[];
+  /** ComfyUI 连接列表 */
+  comfyuiConfigs?: ComfyUIConfig[];
+  /** 本地 ComfyUI */
+  localComfyui?: LocalComfyuiConfig;
+  /** 插件启用/详细配置：pluginId → 配置 */
+  pluginSettings?: Record<string, PluginUserConfig>;
   localTts?: LocalTtsConfig;
   localSfx?: LocalSfxConfig;
   novelWriter?: NovelWriterConfig;
@@ -209,6 +243,40 @@ function defaultModel(): AIModelConfig {
   };
 }
 
+function defaultLocalComfyui(): LocalComfyuiConfig {
+  return {
+    enabled: false,
+    baseUrl: 'http://127.0.0.1:8188',
+    apiKey: '',
+    defaultCheckpoint: '',
+    installDir: '',
+  };
+}
+
+function normalizeLocalComfyui(raw: Partial<LocalComfyuiConfig> | undefined): LocalComfyuiConfig {
+  const base = defaultLocalComfyui();
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    enabled: raw.enabled === true,
+    baseUrl: typeof raw.baseUrl === 'string' && raw.baseUrl.trim() ? raw.baseUrl.trim() : base.baseUrl,
+    apiKey: typeof raw.apiKey === 'string' ? raw.apiKey : '',
+    defaultCheckpoint: typeof raw.defaultCheckpoint === 'string' ? raw.defaultCheckpoint.trim() : '',
+    installDir: typeof raw.installDir === 'string' ? raw.installDir.trim() : '',
+  };
+}
+
+function normalizePluginSettings(raw: unknown): Record<string, PluginUserConfig> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, PluginUserConfig> = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    const row = { ...(value as PluginUserConfig) };
+    if (typeof row.enabled !== 'boolean') delete row.enabled;
+    out[id] = row;
+  }
+  return out;
+}
+
 function migrateFromLegacy(parsed: LegacyAISettings): AISettings {
   const models: AIModelConfig[] = [];
   const add = (legacy: LegacyAIModalityConfig | undefined, keys: string[]) => {
@@ -243,7 +311,7 @@ export function loadAISettings(): AISettings {
     if (fs.existsSync(p)) {
       const raw = fs.readFileSync(p, 'utf-8');
       const parsed = JSON.parse(raw);
-      // 新版格式：{ models: [...], aiMattingConfigs?: [...] }
+      // 新版格式：{ models: [...], comfyuiConfigs?: [...] }
       if (Array.isArray(parsed?.models)) {
         const result: AISettings = {
           models: parsed.models.map((m: Partial<AIModelConfig>) => ({
@@ -255,17 +323,22 @@ export function loadAISettings(): AISettings {
             presetKey: m.presetKey,
           })),
         };
-        if (Array.isArray(parsed.aiMattingConfigs)) {
-          result.aiMattingConfigs = parsed.aiMattingConfigs.map((c: Partial<AIMattingConfig>) => ({
-            id: c.id || randomUUID(),
-            name: c.name,
-            provider: c.provider || 'volcengine',
-            accessKeyId: c.accessKeyId ?? '',
-            secretAccessKey: c.secretAccessKey ?? '',
-            region: c.region ?? 'cn-north-1',
-            enabled: c.enabled !== false,
-          }));
+        if (Array.isArray(parsed.comfyuiConfigs)) {
+          result.comfyuiConfigs = parsed.comfyuiConfigs
+            .map((c: Partial<ComfyUIConfig>) => ({
+              id: c.id || randomUUID(),
+              name: typeof c.name === 'string' ? c.name : '',
+              baseUrl: typeof c.baseUrl === 'string' ? c.baseUrl : '',
+              apiKey: typeof c.apiKey === 'string' ? c.apiKey : '',
+              enabled: c.enabled !== false,
+              ...(typeof c.defaultCheckpoint === 'string' && c.defaultCheckpoint.trim()
+                ? { defaultCheckpoint: c.defaultCheckpoint.trim() }
+                : {}),
+            }))
+            .filter((c: ComfyUIConfig) => !!(c.baseUrl || c.name));
         }
+        result.localComfyui = normalizeLocalComfyui(parsed.localComfyui);
+        result.pluginSettings = normalizePluginSettings(parsed.pluginSettings);
         if (typeof parsed.defaultProjectRoot === 'string') {
           result.defaultProjectRoot = parsed.defaultProjectRoot;
         }
@@ -357,13 +430,6 @@ export function loadAISettings(): AISettings {
       }
       // 旧版格式：{ text, image, video, audio }
       const migrated = migrateFromLegacy(parsed as LegacyAISettings);
-      migrated.aiMattingConfigs = Array.isArray(parsed.aiMattingConfigs)
-        ? parsed.aiMattingConfigs.map((c: Partial<AIMattingConfig>) => ({
-            ...defaultMattingConfig(),
-            ...c,
-            id: c.id || randomUUID(),
-          }))
-        : [];
       return migrated;
     }
   } catch (e) {
@@ -373,18 +439,9 @@ export function loadAISettings(): AISettings {
     models: [
       { ...defaultModel(), apiUrl: 'https://api.openai.com/v1', model: 'gpt-3.5-turbo', capabilityKeys: ['script'] },
     ],
-    aiMattingConfigs: [],
-  };
-}
-
-function defaultMattingConfig(): AIMattingConfig {
-  return {
-    id: randomUUID(),
-    provider: 'volcengine',
-    accessKeyId: '',
-    secretAccessKey: '',
-    region: 'cn-north-1',
-    enabled: true,
+    comfyuiConfigs: [],
+    localComfyui: defaultLocalComfyui(),
+    pluginSettings: {},
   };
 }
 
@@ -414,20 +471,28 @@ export function saveAISettings(data: AISettings): { ok: boolean; error?: string 
         if (m.presetKey) row.presetKey = m.presetKey;
         if (m.isLocal === true) row.isLocal = true;
         if (m.minimaxGroupId?.trim()) row.minimaxGroupId = m.minimaxGroupId.trim();
+        if (m.protocol === 'openai-chat' || m.protocol === 'openai-images') {
+          row.protocol = m.protocol;
+        }
         return row;
       }),
-      aiMattingConfigs: Array.isArray(data.aiMattingConfigs)
-        ? data.aiMattingConfigs.map((c) => ({
-            ...defaultMattingConfig(),
-            ...c,
-            id: c.id || randomUUID(),
-            provider: c.provider || 'volcengine',
-            accessKeyId: c.accessKeyId ?? '',
-            secretAccessKey: c.secretAccessKey ?? '',
-            region: c.region ?? 'cn-north-1',
-          }))
-        : [],
     };
+    if (Array.isArray(data.comfyuiConfigs)) {
+      toSave.comfyuiConfigs = data.comfyuiConfigs
+        .map((c) => ({
+          id: c.id || randomUUID(),
+          name: typeof c.name === 'string' ? c.name : '',
+          baseUrl: typeof c.baseUrl === 'string' ? c.baseUrl.trim() : '',
+          apiKey: typeof c.apiKey === 'string' ? c.apiKey : '',
+          enabled: c.enabled !== false,
+          ...(typeof c.defaultCheckpoint === 'string' && c.defaultCheckpoint.trim()
+            ? { defaultCheckpoint: c.defaultCheckpoint.trim() }
+            : {}),
+        }))
+        .filter((c) => !!(c.baseUrl || c.name));
+    }
+    toSave.localComfyui = normalizeLocalComfyui(data.localComfyui);
+    toSave.pluginSettings = normalizePluginSettings(data.pluginSettings);
     if (data.localTts) {
       const lt = data.localTts;
       toSave.localTts = {

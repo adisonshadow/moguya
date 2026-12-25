@@ -1,0 +1,165 @@
+{
+  "id": "flux1-fill-dev",
+  "name": "局部重绘 FLUX.1",
+  "version": "1.0.0",
+  "order": 3,
+  "description": "基于 black-forest-labs/FLUX.1-Fill-dev 的高质量局部重绘本地 ComfyUI 插件：使用 FLUX.1 Fill Dev 原生 fill 工作流 + lrzjason/ObjectRemovalFluxFill 物体移除 LoRA，适合水印、杂物与物体擦除；效果强，显存与下载体积要求高。标记：局部重绘、擦除、去水印。",
+  "capability": "remove_watermark",
+  "capabilityLabel": "去水印",
+  "tags": ["去水印", "局部重绘", "擦除"],
+  "keywords": ["FLUX", "FLUX.1 Fill", "Fill Dev", "局部重绘", "擦除", "去水印", "物体移除", "ObjectRemovalFluxFill", "Inpainting"],
+  "type": "local-comfyui",
+  "providers": ["comfyui"],
+  "maskRequiredFor": ["comfyui"],
+  "entry": "index.mjs",
+  "workflow": "workflows/flux1-fill-dev.api.json",
+  "engines": { "app": ">=0.1.0 <0.2.0", "pluginApi": 1 },
+  "hardware": {
+    "quantization": "mixed",
+    "label": "bf16 主模型 + FP8 T5 文本编码器",
+    "minVramGb": 16,
+    "recommendedVramGb": 24,
+    "notes": "FLUX.1 Fill dev 主模型为 bf16，T5-XXL 文本编码器为 FP8（另有 CLIP-L、AE 与物体移除 LoRA）；ComfyUI 会按显存 offload 文本编码器，16 GB 以下运行风险高。当前不提供更低的量化版本。"
+  },
+  "source": {
+    "modelRepo": "https://huggingface.co/black-forest-labs/FLUX.1-Fill-dev",
+    "loraRepo": "https://huggingface.co/lrzjason/ObjectRemovalFluxFill",
+    "license": "FLUX.1 [dev] Non-Commercial License（仅限非商业用途；ObjectRemovalFluxFill 同样受此限制，使用前请阅读原仓库许可）"
+  },
+  "defaults": {
+    "prompt": "Remove the watermark or unwanted object and reconstruct the background naturally. Keep the rest of the image unchanged.",
+    "preserveSize": true,
+    "brushSize": 56,
+    "steps": 20,
+    "cfg": 1,
+    "denoise": 1,
+    "guidance": 30,
+    "loraStrength": 1
+  },
+  "ui": {
+    "imageLayerTool": true,
+    "projectEntry": true,
+    "hideAdvancedParams": true
+  },
+  "adjustPanel": {
+    "canvas": {
+      "title": "FLUX.1 Fill Dev · 画布调整条",
+      "description": "先在画布上涂抹要重绘的水印/杂物/物体区域（必需遮罩），运行 FLUX.1 Fill Dev + 物体移除 LoRA；建议只涂抹要擦除的对象。",
+      "controls": ["brushSize", "clearMask", "run", "apply", "exit"]
+    },
+    "sidebar": {
+      "title": "FLUX.1 Fill Dev · 右侧栏配置",
+      "description": "选择本地 ComfyUI，填写要移除/重绘的内容；使用官方推荐固定参数：20 步、FluxGuidance 30、CFG 1、euler + normal、DifferentialDiffusion、InpaintModelConditioning（noise_mask=true）。",
+      "controls": ["prompt", "preserveSize"]
+    }
+  },
+  "install": {
+    "kind": "local-comfyui",
+    "models": [
+      {
+        "id": "flux1-fill-dev",
+        "name": "FLUX.1 Fill Dev 模型（flux1-fill-dev.safetensors）",
+        "kind": "diffusion_model",
+        "required": true,
+        "location": "models/diffusion_models/flux1-fill-dev.safetensors",
+        "path": "models/diffusion_models/flux1-fill-dev.safetensors",
+        "sizeBytes": 23804922408,
+        "sha256": "03e289f530df51d014f48e675a9ffa2141bc003259bf5f25d75b957e920a41ca",
+        "url": "https://huggingface.co/Comfy-Org/flux1-dev/resolve/main/split_files/diffusion_models/flux1-fill-dev.safetensors",
+        "note": "black-forest-labs/FLUX.1-Fill-dev 官方模型权重的 ComfyUI 原样分发包（SHA-256 与 BFL 仓库一致；BFL 原仓库需登录同意许可，此处使用非门控镜像以便安装器直接下载）。约 22.17 GiB。"
+      },
+      {
+        "id": "flux1-clip-l",
+        "name": "CLIP-L 文本编码器（clip_l.safetensors）",
+        "kind": "text_encoder",
+        "required": true,
+        "location": "models/text_encoders/clip_l.safetensors",
+        "path": "models/text_encoders/clip_l.safetensors",
+        "sizeBytes": 246144152,
+        "sha256": "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd",
+        "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors",
+        "note": "FLUX 的 CLIP-L 文本编码器（ComfyUI 官方 flux_text_encoders 分发，约 235 MiB）。DualCLIPLoader 的 clip_name1 使用。"
+      },
+      {
+        "id": "flux1-t5xxl-fp8",
+        "name": "T5-XXL 文本编码器 FP8（t5xxl_fp8_e4m3fn.safetensors）",
+        "kind": "text_encoder",
+        "required": true,
+        "location": "models/text_encoders/t5xxl_fp8_e4m3fn.safetensors",
+        "path": "models/text_encoders/t5xxl_fp8_e4m3fn.safetensors",
+        "sizeBytes": 4893934904,
+        "sha256": "7d330da4816157540d6bb7838bf63a0f02f573fc48ca4d8de34bb0cbfd514f09",
+        "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors",
+        "note": "T5-XXL FP8 版本（约 4.56 GiB），比 fp16 版节省约 4.7 GiB 下载与显存；DualCLIPLoader 的 clip_name2 使用。"
+      },
+      {
+        "id": "flux1-ae",
+        "name": "FLUX VAE（ae.safetensors）",
+        "kind": "vae",
+        "required": true,
+        "location": "models/vae/ae.safetensors",
+        "path": "models/vae/ae.safetensors",
+        "sizeBytes": 335304388,
+        "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+        "url": "https://huggingface.co/camenduru/FLUX.1-dev/resolve/main/ae.safetensors",
+        "note": "FLUX 的 ae.safetensors（约 320 MiB）。与 black-forest-labs 官方文件 SHA-256 一致；官方仓库为门控仓库，此处使用同哈希的非门控镜像。"
+      },
+      {
+        "id": "flux1-object-removal-lora",
+        "name": "ObjectRemovalFluxFill 物体移除 LoRA v2.0（removal_timestep_alpha-2-1740.safetensors）",
+        "kind": "lora",
+        "required": true,
+        "location": "models/loras/removal_timestep_alpha-2-1740.safetensors",
+        "path": "models/loras/removal_timestep_alpha-2-1740.safetensors",
+        "sizeBytes": 89746016,
+        "sha256": "9a51336bca7c6cf85a611209c4b01977a55c2add16ec4d0de2d3d7a2e00aa0fd",
+        "url": "https://huggingface.co/lrzjason/ObjectRemovalFluxFill/resolve/main/removal_timestep_alpha-2-1740.safetensors",
+        "note": "lrzjason/ObjectRemovalFluxFill 的 v2.0 物体移除 LoRA（约 86 MiB），README 指定为 v2.0 checkpoint；LoraLoaderModelOnly 以 strength_model=1.0 加载，专门增强遮罩内水印/杂物/物体擦除。"
+      }
+    ],
+    "workflow": {
+      "id": "flux1-fill-dev-api-workflow",
+      "name": "FLUX.1 Fill Dev + ObjectRemovalFluxFill · API 工作流",
+      "source": "workflows/flux1-fill-dev.api.json",
+      "target": "user/default/workflows/moguya/flux1-fill-dev.api.json",
+      "note": "安装时复制到 ComfyUI 的 user/default/workflows/moguya/ 便于查看与复用；插件运行时使用同一份模板。"
+    },
+    "methods": [
+      {
+        "id": "auto-install",
+        "label": "在 ComfyUI 内安装模型、LoRA 与工作流（自动下载）",
+        "where": "local-comfyui",
+        "description": "先填写「本地 ComfyUI → 安装目录」，然后在插件详细配置或画布内「安装检查」中确认缺失项并下载。安装器会校验文件大小与 SHA-256，并复制 API 工作流。共 5 个模型/LoRA 文件，合计约 27.3 GiB（29.4 GB）。",
+        "steps": [
+          "打开「配置 → 本地 ComfyUI」，填写 ComfyUI 安装目录（例如 C:\\ComfyUI）并保存",
+          "回到本插件详细配置 → 安装检查（或画布右侧栏的安装检查），点击「下载并安装缺失文件」并确认体积与位置",
+          "等待 flux1-fill-dev.safetensors 等 5 个文件下载校验完成；工作流复制到 user/default/workflows/moguya/",
+          "在 ComfyUI 中刷新模型列表或重启后即可使用；本插件不需要额外安装自定义节点"
+        ]
+      },
+      {
+        "id": "manual-install",
+        "label": "手动准备模型文件（已自行下载）",
+        "where": "comfyui",
+        "description": "已通过 Hugging Face / 镜像 / ModelScope 下载好模型时，按文件列表放入 ComfyUI 对应目录，再点击「检查安装」。",
+        "steps": [
+          "把 flux1-fill-dev.safetensors 放到 ComfyUI/models/diffusion_models/",
+          "把 clip_l.safetensors、t5xxl_fp8_e4m3fn.safetensors 放到 ComfyUI/models/text_encoders/；ae.safetensors 放到 ComfyUI/models/vae/",
+          "把 removal_timestep_alpha-2-1740.safetensors 放到 ComfyUI/models/loras/",
+          "重启或刷新 ComfyUI 模型列表，回到本插件详细配置点击「检查安装」，确认 5 个文件与工作流均已安装",
+          "在画布涂抹遮罩并填写要移除的对象后运行"
+        ]
+      }
+    ],
+    "notes": [
+      "模型来源：https://huggingface.co/black-forest-labs/FLUX.1-Fill-dev（FLUX.1 [dev] Non-Commercial License，仅限非商业用途）；LoRA：https://huggingface.co/lrzjason/ObjectRemovalFluxFill（README 声明同样受 FLUX.1 [dev] 非商业许可限制，仓库标注 MIT 但仅作参考，请按非商业用途使用）。",
+      "安装体积约 27.3 GiB（flux1-fill-dev 22.17 GiB + T5-XXL FP8 4.56 GiB + ae 320 MiB + CLIP-L 235 MiB + ObjectRemoval LoRA 86 MiB）；使用 fp8 版 T5 以降低下载与显存占用。请预留至少 30 GB 磁盘空间与较快的网络。",
+      "下载源：FLUX Fill 权重来自 Comfy-Org/flux1-dev 的 split_files（与 BFL 官方 SHA-256 完全一致）；CLIP-L / T5-XXL FP8 来自 comfyanonymous/flux_text_encoders；ae.safetensors 来自 camenduru/FLUX.1-dev（与 BFL 官方 SHA-256 一致）。BFL 官方仓库为门控仓库，安装器不处理 HF 登录，因此自动安装使用同哈希的非门控分发；安装器仍会严格校验大小与 SHA-256。",
+      "显存要求高：FLUX.1 Fill Dev 为 23.8 GB bf16 模型，建议 24 GB 及以上显存；显存不足时 ComfyUI 会自动 offload（速度明显变慢），或可在 ComfyUI 启动参数使用 --lowvram。首次运行需加载 20 步模型，耗时可能数分钟；插件默认超时 10 分钟。",
+      "工作流（14 节点，均为 ComfyUI 核心节点，无需 custom_nodes）：UNETLoader(flux1-fill-dev.safetensors) → LoraLoaderModelOnly(removal_timestep_alpha-2-1740.safetensors, 1.0) → DifferentialDiffusion(1.0)；DualCLIPLoader(clip_l.safetensors + t5xxl_fp8_e4m3fn.safetensors, flux) → CLIPTextEncode → FluxGuidance(30) / ConditioningZeroOut；LoadImage + LoadImageMask(red) → InpaintModelConditioning(noise_mask=true) → KSampler(20 步, CFG 1, euler, normal, denoise 1.0) → VAEDecode(ae.safetensors) → SaveImage。",
+      "参数按 ComfyUI 官方 FLUX.1 Fill Dev 工作流固定：FluxGuidance 30、20 步、CFG 1、euler + normal、DifferentialDiffusion 1.0、noise_mask=true；界面不显示高级参数。ObjectRemovalFluxFill LoRA 固定 1.0 用于物体/水印移除；如需更通用重绘可等待后续开放 LoRA 强度或替换工作流。",
+      "必须涂抹遮罩（白色=要重绘/移除的区域）；提示词请明确描述要移除的对象（如 Remove the watermark at the bottom right.）并说明保留其余画面。FLUX Fill + 该 LoRA 对水印/杂物/物体擦除效果强，但大面积遮罩或超高分辨率仍可能失败/变慢，建议遮罩贴近目标。",
+      "下载支持 MOGUYA_HF_ENDPOINT 镜像与 hf-mirror 兜底；安装器只写入本地 ComfyUI 的 models/ 与 user/default/workflows/moguya/，不会启动或重启 ComfyUI。"
+    ]
+  }
+}

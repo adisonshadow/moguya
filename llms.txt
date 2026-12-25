@@ -1,0 +1,53 @@
+# 蘑菇鸭 · Moguya image editor
+
+> A local-first image editor (Electron desktop + local web mode) with pluggable ComfyUI / OpenAI-compatible image workflows. Moguya exposes an MCP server so AI agents (豆包工作 / Doubao Work, DeepSeek Harness, and any MCP client) can find, launch and operate it: inspect local GPU/VRAM and plugin quantization fit, create/edit images, manage projects, and scaffold/validate/install new plugins.
+
+- Repository: https://github.com/adisonshadow/moguya
+- Local checkout on this machine: `D:\DEV\moguya`
+- Machine-readable discovery manifest: `agent/moguya-agent.json` (served at `http://127.0.0.1:4399/.well-known/moguya-agent.json` when the gateway runs)
+- Agent integration guide: `docs/AGENT-INTEGRATION.md`
+- Plugin contract / how to create plugins: `plugins/README.md`
+- Human docs: `README.md`
+
+## Quick start (agents can run this)
+
+Requirements: Node.js >= 22 (24 recommended), pnpm. Local ComfyUI is optional for UI-only use; required for local image generation/editing.
+
+```bash
+git clone https://github.com/adisonshadow/moguya.git && cd moguya
+pnpm install
+pnpm build:web
+pnpm moguya:mcp        # MCP HTTP gateway http://127.0.0.1:4399/mcp (+ starts web UI on 4173 unless disabled)
+```
+
+- Doubao Work (豆包工作): 技能·连接器·伙伴 → 新建 → 新建自定义连接器 → URL `http://127.0.0.1:4399/mcp` (Streamable HTTP).
+- DeepSeek Harness: install the bundle at `integrations/dsh/moguya` (already installed in this desktop profile). It starts the MCP server over stdio automatically and registers the `moguya` skill.
+- Other MCP clients: Streamable HTTP POST `http://127.0.0.1:4399/mcp`; optional bearer token via `MOGUYA_AGENT_TOKEN`.
+- Discovery: `GET http://127.0.0.1:4399/health`, `GET http://127.0.0.1:4399/.well-known/moguya-agent.json`.
+
+## MCP tool overview (raw names; DSH prefixes `mcp__moguya__`)
+
+- `moguya_status` — app/data/plugin/hardware overview and how to open the UI.
+- `moguya_hardware` — local GPU/VRAM snapshot + per-plugin hardware fit (`recommended|tight|insufficient|unknown`).
+- `moguya_list_plugins` / `moguya_get_plugin` — installed state, quantization, VRAM requirements, workflows.
+- `moguya_install_plugin` / `moguya_plugin_install_status` — download/install model + custom-node files after confirmation; insufficient VRAM requires `acknowledgeHardwareWarning: true` from the user.
+- `moguya_plugin_scaffold` / `moguya_plugin_write_file` / `moguya_plugin_validate` — author or modify plugins under `plugins/<id>/`.
+- `moguya_list_projects` / `moguya_get_project` / `moguya_import_image` — inspect or create Moguya projects.
+- `moguya_create_image` — text-to-image through a Moguya plugin (default `qwen-image-2.1-text-to-image`).
+- `moguya_edit_image` — edit an existing project layer or a local image file via a Moguya plugin (`realrestorer`, `qwen-image-2.1-remove-object`, `sd15-inpainting`, `flux1-fill-dev`, `qwen-image-2.1-prompt-edit`, `qwen-image-2.1-outpaint`, …); supports masks and replace/new-layer/new-project.
+- `moguya_start_web` / `moguya_open_app` — start the local web UI and open a project (`http://127.0.0.1:4173/#/image-editor?project=<id>`).
+
+## Important constraints
+
+- Hardware: startup checks the local GPU; each plugin declares its quantization/precision and `minVramGb` / `recommendedVramGb`. If the GPU's VRAM is below the minimum there is no matching quantization: warn the user **before** downloading and require explicit acknowledgment (`acknowledgeHardwareWarning: true`; UI checkbox). Never silently confirm. On this machine (8 GB RTX 5060 Laptop) Qwen-Image 2.1 INT8 (min 12 GB), FLUX.1 Fill Dev (min 16 GB) and RealRestorer bf16 (min 24 GB) are insufficient; SD 1.5 (min 4 GB) matches.
+- Model downloads can be many GB and are licensed separately (RealRestorer / FLUX are non-commercial / research-only). Get user consent before installing.
+- Local ComfyUI must be running; local plugins need their models/workflows/custom nodes installed. Image generation can take minutes (up to 30 min for RealRestorer).
+- MCP HTTP gateway binds `127.0.0.1` by default. Do not expose it to untrusted networks; set `MOGUYA_AGENT_TOKEN` if using a tunnel/proxy.
+- Plugin authoring tools write only inside `plugins/<id>/`; plugin code runs with the app's permissions. Review generated code before running untrusted plugins.
+
+## More
+
+- Full guide: `docs/AGENT-INTEGRATION.md`
+- DSH bundle: `integrations/dsh/moguya/README.md`
+- Hardware matching semantics: `server/pluginHardware.mjs`, `server/hardware.mjs`
+- Tests: `tests/agentGateway.test.mjs`, `tests/hardware.test.mjs`, `pnpm test`

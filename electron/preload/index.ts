@@ -1,9 +1,21 @@
 /**
- * 蘑菇鸭 - preload 桥（精简自芝绘 electron/preload/index.ts）
- * 只暴露图片编辑器实际用到的命名空间 + 新增 imageProjects（历史）。
- * 渲染进程统一通过 window.yiman.* 访问。
+ * 蘑菇鸭 - Electron preload 桥。
+ * 渲染进程统一通过 window.yiman.* 访问；本地 Web 模式由 src/platform/webBridge.ts 提供等价实现。
  */
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type {
+  ImagePluginInfo,
+  ImagePluginInstallJobResponse,
+  ImagePluginInstallStartResult,
+  ImagePluginInstallStartOptions,
+  ImagePluginInstallStatus,
+  ImagePluginRunRequest,
+  ImagePluginRunResult,
+  ImageProviderTestResult,
+  ImageProviderTestTarget,
+} from '../../src/types/plugins';
+import type { LocalHardwareSnapshot } from '../../src/types/hardware';
+import type { ComfyuiInstallDirCheck } from '../../src/types/settings';
 
 const api = {
   dialog: {
@@ -12,6 +24,18 @@ const api = {
       ipcRenderer.invoke('app:dialog:openFile', options),
     saveFile: (options?: { defaultPath?: string; filters?: { name: string; extensions: string[] }[] }) =>
       ipcRenderer.invoke('app:dialog:saveFile', options),
+  },
+  localComfyui: {
+    checkInstallDir: (installDir: string) =>
+      ipcRenderer.invoke(
+        'app:local-comfyui:checkInstallDir',
+        installDir,
+      ) as Promise<ComfyuiInstallDirCheck>,
+  },
+  hardware: {
+    get: () => ipcRenderer.invoke('app:hardware:get') as Promise<LocalHardwareSnapshot>,
+    refresh: () =>
+      ipcRenderer.invoke('app:hardware:refresh') as Promise<LocalHardwareSnapshot>,
   },
   fs: {
     pathExists: (p: string) => ipcRenderer.invoke('app:fs:pathExists', p),
@@ -56,15 +80,23 @@ const api = {
         }>
       >,
   },
+  /** plugins/ 图像插件：与本地 Web 模式共用 server/pluginHost.mjs */
   plugins: {
-    lamaCleanerEnsure: () =>
-      ipcRenderer.invoke('app:plugins:lama:ensure') as Promise<
-        | { ok: true; baseUrl: string }
-        | { ok: false; needInstall: true }
-        | { ok: false; needInstall?: false; error: string }
-      >,
-    lamaCleanerOpenInstallTerminal: () =>
-      ipcRenderer.invoke('app:plugins:lama:openInstallTerminal') as Promise<{ ok: boolean; error?: string }>,
+    list: () => ipcRenderer.invoke('app:plugins:list') as Promise<ImagePluginInfo[]>,
+    run: (request: ImagePluginRunRequest) =>
+      ipcRenderer.invoke('app:plugins:run', request) as Promise<ImagePluginRunResult>,
+    testProvider: (target: ImageProviderTestTarget) =>
+      ipcRenderer.invoke('app:plugins:testProvider', target) as Promise<ImageProviderTestResult>,
+    installCheck: (pluginId: string) =>
+      ipcRenderer.invoke('app:plugins:installCheck', pluginId) as Promise<ImagePluginInstallStatus>,
+    installStart: (pluginId: string, options?: ImagePluginInstallStartOptions) =>
+      ipcRenderer.invoke(
+        'app:plugins:installStart',
+        pluginId,
+        options,
+      ) as Promise<ImagePluginInstallStartResult>,
+    installStatus: (pluginId: string) =>
+      ipcRenderer.invoke('app:plugins:installStatus', pluginId) as Promise<ImagePluginInstallJobResponse>,
   },
   project: {
     matteImageFromDataUrl: (
@@ -77,7 +109,7 @@ const api = {
         error?: string;
       }>,
   },
-  /** 历史图片项目（新增） */
+  /** 历史图片项目 */
   imageProjects: {
     list: () => ipcRenderer.invoke('app:image-projects:list'),
     create: (payload: { name: string; docWidth: number; docHeight: number; docBackgroundColor: string }) =>

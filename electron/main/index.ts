@@ -2,22 +2,33 @@
  * 蘑菇鸭 - Electron 主进程入口（精简自芝绘 electron/main/index.ts）
  * 只保留图片编辑器所需：
  *   - 单窗口 + preload
- *   - AI 模型服务（抠图 ONNX HTTP 服务）子进程托管
- *   - IPC：dialog / fs / system(字体) / settings / plugins:lama / matte / image-projects(历史)
+ *   - plugins/ 图像插件（去水印等）：ComfyUI API / 大模型 API（与本地 Web 模式共用运行时）
+ *   - IPC：dialog / fs / system(字体) / settings / plugins / matte / image-projects(历史)
  */
 import { app, BrowserWindow, ipcMain, dialog } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
-import os from 'node:os';
-import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { initAppDb } from './db';
 import { loadAISettings, saveAISettings, type AISettings } from './settings';
 import { readImageFileForEditor } from './imageEditorImport';
 import { getLastDialogDir, rememberDialogDir, resolveSaveDefaultPath } from './dialogState';
-import { matteImageForContour } from './spriteOnnxService';
-import { ensureLamaCleanerRunning, openLamaCleanerInstallTerminal } from './lamaCleanerHost';
 import { getSystemFonts, getSystemFontFaces } from './fontService';
+import {
+  checkPluginInstall,
+  getPluginInstallJob,
+  listPlugins,
+  runPlugin,
+  startPluginInstall,
+  testProvider,
+} from '../../server/pluginHost.mjs';
+import { matteImageFromDataUrlWithLlm } from '../../server/imageMatting.mjs';
+import { checkComfyuiInstallDir } from '../../server/comfyuiInstallDir.mjs';
+import { formatHardwareStartupLine, getHardwareSnapshot } from '../../server/hardware.mjs';
+import type {
+  ImagePluginRunRequest,
+  ImageProviderTestTarget,
+} from '../../src/types/plugins';
 import {
   listImageProjects,
   createImageProject,
@@ -29,6 +40,18 @@ import {
 } from './imageProjectStore';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// 可选：把桌面端 userData 指向自定义目录（测试/便携使用；本地 Web 模式也用同名环境变量）
+const dataDirOverride = process.env.MOGUYA_DATA_DIR?.trim();
+if (dataDirOverride) {
+  try {
+    const resolved = path.resolve(dataDirOverride);
+    fs.mkdirSync(resolved, { recursive: true });
+    app.setPath('userData', resolved);
+  } catch (e) {
+    console.warn('[Electron] MOGUYA_DATA_DIR 无效，继续使用默认 userData：', e);
+  }
+}
 
 let mainWindow: BrowserWindow | null = null;
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
@@ -86,82 +109,27 @@ function createWindow(): void {
   });
 }
 
-// ---------- AI 模型服务（抠图 ONNX HTTP 服务）子进程托管 ----------
-let aiModelServerProcess: ReturnType<typeof spawn> | null = null;
-const AIMODEL_PORT = 19815;
-
-async function startAiModelServer(): Promise<void> {
-  try {
-    const serverScript = path.join(__dirname, '../ai-server/index.js');
-    // 打包后 __dirname 在 asar 内。实测：ELECTRON_RUN_AS_NODE 模式下 Electron 仍支持 asar，
-    // 用 asar 虚拟路径启动脚本时 node_modules 解析正常（sharp 及其原生依赖都能加载）；
-    // 反过来，从 app.asar.unpacked 实体路径启动会因为找不到 asar 内的 node_modules 而失败。
-    // 注意 asar 路径不能当 spawn 的 cwd（会 ENOTDIR），所以 cwd 固定用 resourcesPath。
-    const useNodeServer = !app.isPackaged && fs.existsSync(serverScript);
-    const spawnCwd = app.isPackaged ? process.resourcesPath : path.join(__dirname, '../../');
-    const env: Record<string, string> = { ...process.env, AIMODEL_PORT: String(AIMODEL_PORT) };
-
-    if (useNodeServer) {
-      aiModelServerProcess = spawn('node', [serverScript], {
-        stdio: ['ignore', 'inherit', 'inherit'],
-        env,
-        cwd: spawnCwd,
-      });
-    } else if (fs.existsSync(serverScript)) {
-      // 打包：用 Electron 二进制以 Node 模式跑 asar 内的 ai-server
-      aiModelServerProcess = spawn(process.execPath, [serverScript], {
-        stdio: ['ignore', 'inherit', 'inherit'],
-        env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
-        cwd: spawnCwd,
-      });
-    } else {
-      aiModelServerProcess = spawn(process.execPath, [path.join(__dirname, 'index.js'), '--ai-model-server'], {
-        stdio: ['ignore', 'inherit', 'inherit'],
-        env,
-        cwd: spawnCwd,
-      });
-    }
-
-    aiModelServerProcess.on('error', (e) => console.error('[AI Model Service] 启动失败:', e));
-    aiModelServerProcess.on('exit', (code) => {
-      if (code !== 0 && code !== null) console.warn('[AI Model Service] 子进程退出:', code);
-      aiModelServerProcess = null;
-    });
-
-    // 等待服务就绪（最多 10 秒）；失败不阻断主窗口
-    const { pingMattingService } = await import('../ai-model-service/client.js');
-    for (let i = 0; i < 50; i++) {
-      if (await pingMattingService()) break;
-      await new Promise((r) => setTimeout(r, 200));
-    }
-  } catch (e) {
-    console.error('[AI Model Service] 启动异常:', e);
-  }
+// ---------- 图像插件（plugins/ 目录） ----------
+function getPluginsRoot(): string {
+  const fromEnv = process.env.MOGUYA_PLUGINS_DIR?.trim();
+  if (fromEnv) return path.resolve(fromEnv);
+  if (app.isPackaged) return path.join(process.resourcesPath, 'plugins');
+  // 开发态：dist-electron/main/index.js → 项目根目录/plugins
+  return path.resolve(__dirname, '../../plugins');
 }
 
-// ---------- 抠图：dataUrl → 临时 PNG → matteImageForContour ----------
+// ---------- 抠图：仅大模型 API（不再启动任何本地图像模型服务） ----------
 async function handleMatteImageFromDataUrl(
   _: unknown,
   dataUrl: string,
   options?: { mattingModel?: string; downsampleRatio?: number },
 ): Promise<{ ok: boolean; dataUrl?: string; error?: string }> {
   try {
-    const trimmed = dataUrl.trim();
-    const m = /^data:image\/\w+;base64,(.+)$/i.exec(trimmed);
-    const base64 = m ? m[1] : trimmed.replace(/^data:image\/\w+;base64,/i, '');
-    const tmpDir = fs.realpathSync(os.tmpdir());
-    const fname = `mogoyya_editor_matte_${Date.now()}_${Math.random().toString(36).slice(2, 9)}.png`;
-    const fullPath = path.join(tmpDir, fname);
-    fs.writeFileSync(fullPath, Buffer.from(base64, 'base64'));
-    try {
-      return await matteImageForContour(tmpDir, fname, options);
-    } finally {
-      try {
-        fs.unlinkSync(fullPath);
-      } catch {
-        /* ignore */
-      }
-    }
+    return await matteImageFromDataUrlWithLlm({
+      settings: loadAISettings(),
+      image: dataUrl,
+      modelId: options?.mattingModel,
+    });
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -169,6 +137,12 @@ async function handleMatteImageFromDataUrl(
 
 // ---------- IPC 注册 ----------
 function registerIpc(): void {
+  ipcMain.handle('app:local-comfyui:checkInstallDir', async (_, installDir: string) =>
+    checkComfyuiInstallDir(installDir),
+  );
+  // ---- 本地显卡 / 显存（启动探测 + 设置页刷新 + 安装前校验）----
+  ipcMain.handle('app:hardware:get', async () => getHardwareSnapshot());
+  ipcMain.handle('app:hardware:refresh', async () => getHardwareSnapshot({ refresh: true }));
   // ---- dialog ----
   ipcMain.handle('app:dialog:openDirectory', async () => {
     const win = BrowserWindow.getFocusedWindow() || mainWindow;
@@ -383,23 +357,62 @@ function registerIpc(): void {
   ipcMain.handle('app:settings:get', () => loadAISettings());
   ipcMain.handle('app:settings:save', async (_, data: AISettings) => saveAISettings(data));
 
-  // ---- plugins: LaMa 擦除 ----
-  ipcMain.handle('app:plugins:lama:ensure', async () => ensureLamaCleanerRunning());
-  ipcMain.handle('app:plugins:lama:openInstallTerminal', async () => {
-    if (process.platform !== 'darwin') {
-      return {
-        ok: false as const,
-        error:
-          '自动打开安装终端目前仅在 macOS 上可用。请在应用数据目录下自行创建 venv：Python 3.10 推荐；pip install torch torchvision torchaudio && pip install iopaint；Apple Silicon 可用 python -m iopaint start --device mps --port 9380。',
-      };
-    }
+  // ---- 图像插件（plugins/）：ComfyUI API / 大模型 API ----
+  ipcMain.handle('app:plugins:list', async () => {
+    // 硬件快照仅用于附加 hardwareFit；探测失败时不影响插件列表。
+    let hardware: Awaited<ReturnType<typeof getHardwareSnapshot>> | undefined;
     try {
-      openLamaCleanerInstallTerminal();
-      return { ok: true as const };
-    } catch (e) {
-      return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
+      hardware = await getHardwareSnapshot();
+    } catch {
+      hardware = undefined;
     }
+    return listPlugins({
+      pluginsRoot: getPluginsRoot(),
+      getSettings: loadAISettings,
+      ...(hardware ? { hardware } : {}),
+    });
   });
+  ipcMain.handle('app:plugins:run', async (_, request: ImagePluginRunRequest) =>
+    runPlugin({
+      pluginsRoot: getPluginsRoot(),
+      getSettings: loadAISettings,
+      request,
+    }),
+  );
+  ipcMain.handle(
+    'app:plugins:testProvider',
+    async (_, target: ImageProviderTestTarget) =>
+      testProvider({ getSettings: loadAISettings, target }),
+  );
+  ipcMain.handle('app:plugins:installCheck', async (_, pluginId: string) =>
+    checkPluginInstall({
+      pluginsRoot: getPluginsRoot(),
+      pluginId,
+      getSettings: loadAISettings,
+    }),
+  );
+  ipcMain.handle(
+    'app:plugins:installStart',
+    async (_, pluginId: string, options?: { acknowledgeHardwareWarning?: boolean }) => {
+      let hardware: Awaited<ReturnType<typeof getHardwareSnapshot>> | undefined;
+      try {
+        hardware = await getHardwareSnapshot();
+      } catch {
+        hardware = undefined;
+      }
+      return startPluginInstall({
+        pluginsRoot: getPluginsRoot(),
+        pluginId,
+        getSettings: loadAISettings,
+        ...(hardware ? { hardware } : {}),
+        acknowledgeHardwareWarning: options?.acknowledgeHardwareWarning === true,
+      });
+    },
+  );
+  ipcMain.handle('app:plugins:installStatus', async (_, pluginId: string) => ({
+    ok: true,
+    job: getPluginInstallJob(pluginId),
+  }));
 
   // ---- 抠图 ----
   ipcMain.handle('app:project:matteImageFromDataUrl', handleMatteImageFromDataUrl);
@@ -437,33 +450,25 @@ function registerIpc(): void {
 }
 
 // ---------- 启动 ----------
-// AI 模型服务独立进程模式：仅启动 HTTP API，不启动主窗口（回退路径）
-const isAiModelServer = process.argv.includes('--ai-model-server');
-if (isAiModelServer) {
-  const { startServer } = await import('../ai-model-service/server.js');
-  await startServer();
-  // 服务保持运行，不退出
-} else {
-  app.whenReady().then(async () => {
-    initAppDb();
-    registerIpc();
-    // 先开窗口：AI 服务启动失败（如 asar cwd）不能挡住 UI
-    createWindow();
-    void startAiModelServer();
+app.whenReady().then(async () => {
+  initAppDb();
+  // 启动时探测本地显卡并打印摘要；失败不影响应用启动（设置页/安装前会再检测）。
+  try {
+    const snapshot = await getHardwareSnapshot();
+    console.log(formatHardwareStartupLine(snapshot));
+  } catch (e) {
+    console.warn(
+      `本地显卡：检测失败（${e instanceof Error ? e.message : String(e)}）；安装插件前会再尝试检测。`,
+    );
+  }
+  registerIpc();
+  createWindow();
 
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
-    });
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+});
 
-  app.on('window-all-closed', () => {
-    if (aiModelServerProcess) {
-      try {
-        aiModelServerProcess.kill();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (process.platform !== 'darwin') app.quit();
-  });
-}
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

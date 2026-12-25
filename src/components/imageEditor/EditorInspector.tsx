@@ -36,7 +36,9 @@ import { resolveShapeGradientAngleDeg } from './shapeGradientEndpoints';
 import { DropShadowProjectionPanel } from './DropShadowProjectionPanel';
 import type { PathVectorEditUiState } from './PathVectorEditOverlay';
 import type { PathBooleanOp } from '@/utils/pathBooleanPaper';
+import type { ImagePluginInfo } from '@/types/plugins';
 import { PathBooleanInspectorButtons } from './PathBooleanInspectorButtons';
+import PluginEntryCard from './PluginEntryCard';
 
 const { Text } = Typography;
 
@@ -65,10 +67,17 @@ export interface EditorInspectorProps {
   onStartPotraceAdjust?: (id: string) => void;
   /** 缩放模糊：底部调整条 + 画布十字原点 */
   onStartZoomBlurAdjust?: (id: string) => void;
-  /** 擦除（Lama Cleaner）：依赖本地 pip 服务 */
-  onStartLamaEraseAdjust?: (id: string) => void;
+  /** plugins/ 中声明了 imageLayerTool 的图像插件（如 物体移除 Qwen-Image），由页面注入 */
+  imagePlugins?: ImagePluginInfo[];
+  onRunImagePlugin?: (objectId: string, pluginId: string) => void;
+  /** 提示词画图（文生图）：点击插件卡片 → 在右侧栏进入提示词画图细节面板 */
+  onOpenGenerationPlugin?: (pluginId: string) => void;
+  /** 扩图插件：点击卡片打开扩图面板（拖拽/缩放图片框 + 扩图到画布） */
+  onOpenOutpaintPlugin?: (pluginId: string) => void;
   /** 适合画布：底部调整条设留白与等比 */
   onStartFitImageToCanvas?: (id: string) => void;
+  /** 画布缩小：打开画布缩小设置（20%–90% / 指定宽高 / 等比联动） */
+  onOpenCanvasShrink?: () => void;
   /** 适合内容：按全图层外接框裁剪画布 */
   onStartFitContent?: () => void;
   /** 有其它画布/图片调整流程进行中时，禁用遮罩、适合画布、移除白色 */
@@ -133,6 +142,10 @@ const arrangeIconButtonStyle: React.CSSProperties = {
   justifyContent: 'center',
 };
 
+/** 暂时隐藏右侧栏图片工具入口（抠图 / 转矢量）；对应流程与底部工具条仍保留，改回 true 即可恢复入口。 */
+const SHOW_IMAGE_MATTING_ENTRY = false;
+const SHOW_IMAGE_POTRACE_ENTRY = false;
+
 /** 与 &#xe92b; 一致：仅十六进制码位，勿加 0x */
 function arrangeIconGlyph(iconHex: string) {
   const cp = parseInt(iconHex, 16);
@@ -175,8 +188,12 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
   onTrimImageTransparentEdges,
   onStartPotraceAdjust,
   onStartZoomBlurAdjust,
-  onStartLamaEraseAdjust,
+  imagePlugins,
+  onRunImagePlugin,
+  onOpenGenerationPlugin,
+  onOpenOutpaintPlugin,
   onStartFitImageToCanvas,
+  onOpenCanvasShrink,
   onStartFitContent,
   imageSidebarToolsLocked,
   fitContentDisabled,
@@ -235,6 +252,54 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
   const pendingTextRecordRef = useRef(false);
 
   const fontOptions = useMemo(() => systemFonts.map((f) => ({ value: f, label: f })), [systemFonts]);
+  /** 右侧栏按 order 扁平展示可用图像插件：每个插件一个入口，不再按 capability 归组 */
+  const availableImagePlugins = useMemo(
+    () =>
+      [...(imagePlugins ?? [])]
+        .filter(
+          (plugin) =>
+            plugin.ui?.imageLayerTool !== false &&
+            plugin.enabled !== false &&
+            plugin.compatibility?.supported !== false,
+        )
+        .sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000)),
+    [imagePlugins],
+  );
+  const availableGenerationPlugins = useMemo(
+    () =>
+      [...(imagePlugins ?? [])]
+        .filter(
+          (plugin) =>
+            plugin.ui?.generation === true &&
+            plugin.enabled !== false &&
+            plugin.compatibility?.supported !== false,
+        )
+        .sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000)),
+    [imagePlugins],
+  );
+  /** 未选图片 / 选中其它对象时：只把提示词画图作为「插件」列表入口展示，点击进入右侧栏细节 */
+  const generationEntriesSection =
+    availableGenerationPlugins.length > 0 ? (
+      <div style={{ marginTop: 16 }}>
+        <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+          插件
+        </Text>
+        <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+          {availableGenerationPlugins.map((plugin) => (
+            <PluginEntryCard
+              key={plugin.id}
+              plugin={plugin}
+              disabled={!onOpenGenerationPlugin || imageSidebarToolsLocked}
+              onClick={() => onOpenGenerationPlugin?.(plugin.id)}
+            />
+          ))}
+        </Space>
+      </div>
+    ) : null;
+  /** 选中图片时：普通图片插件（含扩图） + 提示词画图入口统一按 order 排进「插件」列表 */
+  const imageSidebarPlugins = [...availableImagePlugins, ...availableGenerationPlugins].sort(
+    (a, b) => (a.order ?? 1000) - (b.order ?? 1000),
+  );
   /** 画布区（尺寸 / 编辑 / 适合内容 / 画布设置）仅在没有选中图层时展示；编辑画布会话中保留以免无法完成调整 */
   const showCanvasBlock = selectedIds.length === 0 || canvasEditSession != null;
 
@@ -403,6 +468,7 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
         <div style={{ padding: 16 }}>
           {showCanvasBlock ? canvasBlock : null}
           <Tabs items={multiTabs} />
+          {generationEntriesSection}
         </div>
 
       </aside>
@@ -412,7 +478,10 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
   if (!selected) {
     return (
       <aside className="yiman-image-editor-inspector">
-        <div style={{ padding: 20 }}>{showCanvasBlock ? canvasBlock : null}</div>
+        <div style={{ padding: 20 }}>
+          {showCanvasBlock ? canvasBlock : null}
+          {generationEntriesSection}
+        </div>
       </aside>
     );
   }
@@ -464,6 +533,16 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
               <Button
                 variant='filled'
                 color='default'
+                data-testid="image-shrink-canvas-button"
+                disabled={!onOpenCanvasShrink || imageSidebarToolsLocked}
+                onClick={() => onOpenCanvasShrink?.()}
+              >
+                缩小
+              </Button>
+
+              <Button
+                variant='filled'
+                color='default'
                 disabled={!onStartFitImageToCanvas || imageSidebarToolsLocked}
                 onClick={() => onStartFitImageToCanvas?.(o.id)}
               >
@@ -479,10 +558,12 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                 遮罩裁切
               </Button>
 
-              <Button variant='filled'
-                color='default' onClick={() => onImageOpenMatting(o.id)}>
-                抠图
-              </Button>
+              {SHOW_IMAGE_MATTING_ENTRY ? (
+                <Button variant='filled'
+                  color='default' onClick={() => onImageOpenMatting(o.id)}>
+                  抠图
+                </Button>
+              ) : null}
 
               <Button
                 variant='filled'
@@ -513,14 +594,16 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                 移除透明四周
               </Button>
 
-              <Button
-                variant='filled'
-                color='default'
-                disabled={!onStartPotraceAdjust || imageSidebarToolsLocked}
-                onClick={() => onStartPotraceAdjust?.(o.id)}
-              >
-                转矢量
-              </Button>
+              {SHOW_IMAGE_POTRACE_ENTRY ? (
+                <Button
+                  variant='filled'
+                  color='default'
+                  disabled={!onStartPotraceAdjust || imageSidebarToolsLocked}
+                  onClick={() => onStartPotraceAdjust?.(o.id)}
+                >
+                  转矢量
+                </Button>
+              ) : null}
 
               <Button
                 variant="filled"
@@ -531,18 +614,39 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                 缩放模糊
               </Button>
 
-              <Button
-                variant="filled"
-                color="default"
-                disabled={!onStartLamaEraseAdjust || imageSidebarToolsLocked}
-                onClick={() => onStartLamaEraseAdjust?.(o.id)}
-              >
-                擦除（Lama Cleaner）
-              </Button>
-
             </Space>
 
-            
+            {imageSidebarPlugins.length > 0 ? (
+              <div>
+                <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+                  插件
+                </Text>
+                <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+                  {imageSidebarPlugins.map((plugin) => {
+                    const isGeneration = plugin.ui?.generation === true;
+                    const isOutpaint = plugin.ui?.outpaint === true;
+                    const disabled = isGeneration
+                      ? !onOpenGenerationPlugin || imageSidebarToolsLocked
+                      : (!isOutpaint ? !onRunImagePlugin : !onOpenOutpaintPlugin) ||
+                        imageSidebarToolsLocked;
+                    return (
+                      <PluginEntryCard
+                        key={plugin.id}
+                        plugin={plugin}
+                        disabled={disabled}
+                        onClick={() =>
+                          isGeneration
+                            ? onOpenGenerationPlugin?.(plugin.id)
+                            : isOutpaint
+                              ? onOpenOutpaintPlugin?.(plugin.id)
+                              : onRunImagePlugin?.(o.id, plugin.id)
+                        }
+                      />
+                    );
+                  })}
+                </Space>
+              </div>
+            ) : null}
 
           </Space>
         </div>
@@ -730,6 +834,7 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
               />
             </Flex>
           </Space>
+          {generationEntriesSection}
         </div>
       </aside>
     );
@@ -777,6 +882,7 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
               }}
             />
           </Form>
+          {generationEntriesSection}
         </div>
       </aside>
     );
@@ -1009,6 +1115,7 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
             { key: 'txt', label: '文字', children: textInShapeTab },
           ]}
         />
+          {generationEntriesSection}
       </div>
     </aside>
   );

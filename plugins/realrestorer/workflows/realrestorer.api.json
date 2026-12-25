@@ -1,0 +1,49 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "{{image_name}}"
+    },
+    "_meta": {
+      "title": "加载待修复照片"
+    }
+  },
+  "2": {
+    "class_type": "RealRestorerModelLoader",
+    "inputs": {
+      "model": "RealRestorer",
+      "precision": "bfloat16",
+      "keep_model_loaded": true
+    },
+    "_meta": {
+      "title": "加载 RealRestorer（ComfyUI-RealRestorer 自定义节点）"
+    }
+  },
+  "3": {
+    "class_type": "RealRestorerSampler",
+    "inputs": {
+      "RR_Model": ["2", 0],
+      "image": ["1", 0],
+      "task_preset": "Custom",
+      "instruction": "{{prompt}}",
+      "seed": "{{seed}}",
+      "steps": "{{steps}}",
+      "guidance_scale": "{{cfg}}",
+      "size_level": 1024,
+      "device_strategy": "auto"
+    },
+    "_meta": {
+      "title": "RealRestorer 修复（28 步 / guidance 3.0 / 1024）"
+    }
+  },
+  "4": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["3", 0],
+      "filename_prefix": "moguya_realrestorer"
+    },
+    "_meta": {
+      "title": "保存修复结果"
+    }
+  }
+}

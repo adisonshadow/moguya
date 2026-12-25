@@ -1,11 +1,10 @@
 /**
- * AI 设置存储（精简版，剥离自芝绘 src/utils/settingsStorage.ts）
- * 蘑菇鸭只跑 Electron，直接读写 window.yiman.settings。
- * 已移除 localStorage 降级与 Skill/Connector 迁移逻辑。
+ * AI 设置存储：Electron 经 preload IPC，本地 Web 模式经 web bridge 调用 /api/settings。
+ * 渲染进程统一通过 window.yiman.settings 访问。
  */
 import type { AISettings } from '@/types/settings';
 
-/** 是否使用 Electron 存储（有 window.yiman.settings） */
+/** 当前运行环境是否提供设置存储（Electron 或 Web bridge） */
 export function hasElectronSettings(): boolean {
   return !!(
     typeof window !== 'undefined' &&
@@ -21,7 +20,7 @@ export async function getAISettings(): Promise<AISettings | null> {
     const data = await window.yiman!.settings!.get();
     return (data as AISettings) ?? null;
   } catch (e) {
-    console.error('[settingsStorage] Electron get 失败', e);
+    console.error('[settingsStorage] 读取设置失败', e);
     return null;
   }
 }
@@ -30,11 +29,11 @@ export async function getAISettings(): Promise<AISettings | null> {
 export async function saveAISettings(
   data: AISettings,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!hasElectronSettings()) return { ok: false, error: 'Electron 不可用' };
+  if (!hasElectronSettings()) return { ok: false, error: '设置存储不可用（请通过 Electron 或本地 Web 服务启动）' };
   try {
     return await window.yiman!.settings!.save(data);
   } catch (e) {
-    console.error('[settingsStorage] Electron save 失败', e);
+    console.error('[settingsStorage] 保存设置失败', e);
     return { ok: false, error: String(e) };
   }
 }

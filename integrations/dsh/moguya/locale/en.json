@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Moguya image editor",
+    "description": "Connects the local Moguya image editor and its MCP tools so agents can inspect GPU, plugin and project state; generate, import and edit images; and scaffold, validate and install image plugins. Requires the Moguya checkout and local ComfyUI for generation, user approval before multi-GB model downloads, and a new session after installation."
+  }
+}

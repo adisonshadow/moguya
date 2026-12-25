@@ -7,7 +7,11 @@ import ReactDOM from 'react-dom/client';
 import { App as AntdApp, ConfigProvider, theme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import App from './App';
+import { installWebBridge } from './platform/webBridge';
 import './index.css';
+
+// 没有 Electron preload 时（pnpm dev:web / start:web），注入等价的 window.yiman bridge。
+installWebBridge();
 
 /** 开发时捕获渲染错误，避免白屏无提示 */
 class ErrorBoundary extends Component<{ children: React.ReactNode }, { error: Error | null }> {

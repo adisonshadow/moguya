@@ -69,7 +69,7 @@ export function pathBooleanPathData(dA: string, dB: string, op: PathBooleanOp): 
   console.log(`[pathBoolean] pA closed=${pA.closed}, area=${pA.area}, clockwise=${isClockwise(pA)}`);
   console.log(`[pathBoolean] pB closed=${pB.closed}, area=${pB.area}, clockwise=${isClockwise(pB)}`);
 
-  let result: paper.Item | null = null;
+  let result: any = null;
   try {
     switch (op) {
       case 'unite':
@@ -87,7 +87,7 @@ export function pathBooleanPathData(dA: string, dB: string, op: PathBooleanOp): 
         makeClockwise(pB_orig);
         console.log(`  pA_orig area=${pA_orig.area}, clockwise=${isClockwise(pA_orig)}`);
         console.log(`  pB_orig area=${pB_orig.area}, clockwise=${isClockwise(pB_orig)}`);
-        let res1 = pA_orig.subtract(pB_orig, { trace: true });
+        let res1: any = pA_orig.subtract(pB_orig, { trace: true });
         console.log(`  original subtract result: ${res1 ? res1.className : 'null'}, area=${res1 && res1.area ? res1.area : 'N/A'}`);
         if (res1) {
           const pathData1 = pathDataFromPaperItem(res1);
@@ -105,7 +105,7 @@ export function pathBooleanPathData(dA: string, dB: string, op: PathBooleanOp): 
         if (isClockwise(pB_ccw)) pB_ccw.reverse(); // B 逆时针
         console.log(`  pA_ccw area=${pA_ccw.area}, clockwise=${isClockwise(pA_ccw)}`);
         console.log(`  pB_ccw area=${pB_ccw.area}, clockwise=${isClockwise(pB_ccw)}`);
-        let res2 = pA_ccw.subtract(pB_ccw, { trace: true });
+        let res2: any = pA_ccw.subtract(pB_ccw, { trace: true });
         console.log(`  ccw subtract result: ${res2 ? res2.className : 'null'}, area=${res2 && res2.area ? res2.area : 'N/A'}`);
         if (res2) {
           const pathData2 = pathDataFromPaperItem(res2);
@@ -128,7 +128,7 @@ export function pathBooleanPathData(dA: string, dB: string, op: PathBooleanOp): 
           ensureClosedForBoolean(pB_raw);
           console.log(`  pA_raw area=${pA_raw.area}, clockwise=${isClockwise(pA_raw)}`);
           console.log(`  pB_raw area=${pB_raw.area}, clockwise=${isClockwise(pB_raw)}`);
-          let res3 = pA_raw.subtract(pB_raw, { trace: true });
+          let res3: any = pA_raw.subtract(pB_raw, { trace: true });
           console.log(`  raw subtract result: ${res3 ? res3.className : 'null'}, area=${res3 && res3.area ? res3.area : 'N/A'}`);
           if (res3 && (!result || (res3.area && Math.abs(res3.area) > 0))) {
             if (result) result.remove();
@@ -145,7 +145,7 @@ export function pathBooleanPathData(dA: string, dB: string, op: PathBooleanOp): 
           const pB_fb = new paper.Path(b);
           ensureClosedForBoolean(pA_fb);
           ensureClosedForBoolean(pB_fb);
-          let res4 = pA_fb.subtract(pB_fb);
+          let res4: any = pA_fb.subtract(pB_fb);
           console.log(`  fallback result: ${res4 ? res4.className : 'null'}, area=${res4 && res4.area ? res4.area : 'N/A'}`);
           if (res4 && (!result || (res4.area && Math.abs(res4.area) > 0))) {
             if (result) result.remove();
