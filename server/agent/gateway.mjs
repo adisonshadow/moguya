@@ -2115,7 +2115,7 @@ export function createAgentGateway(options = {}) {
       maskRequiredFor: [],
       entry: 'index.mjs',
       workflow: workflowRel,
-      engines: { app: '>=0.1.0 <0.2.0', pluginApi: 1 },
+      engines: { app: '>=0.1.0 <0.3.0', pluginApi: 1 },
       ...(hardware ? { hardware } : {}),
       defaults: {
         prompt: prompt || 'Describe the desired edit or generation result in detail.',

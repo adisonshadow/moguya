@@ -12,7 +12,7 @@
  *   · 文生图 Qwen-Image（Qwen-Image-2.1 文生图，14 节点 T2I；1K/2K/3K、比例/等于画布；未选图片/选图片都在「插件」列表显示入口卡片，点击进入右侧栏细节）
  *   · 真实照片修复 RealRestorer（order 7，无遮罩、4 节点自定义节点工作流、20 模型 + 9 节点文件 + 1 工作流；ui.promptPlaceholder + 4 个 ui.promptPresets 快捷任务；卡片进入右侧栏，画布底部无调整条）
  *   · 抠图 Qwen-Image（order 8，Qwen-Image 2.1 原生 RGBA 透明通道，9 节点官方背景移除工作流、无 6 步 LoRA；3 共享模型 + 1 工作流；不涂抹自动抠图 / 涂抹整个主体后宿主画红轮廓只保留主体；输出带 alpha 的透明 PNG）
- *   1. 首页：插件下拉完全隐藏；顶栏为「配置 / 新建 / 打开图片 / 插件管理」（无刷新；新建与打开图片同为主按钮）；八个插件契约/排序；插件配置：未安装显示「安装」、安装后恢复启用
+ *   1. 首页：插件下拉完全隐藏；顶栏为「新建 / 打开图片 / 插件管理 / 配置」（无刷新；新建与打开图片同为主按钮）；八个插件契约/排序；插件配置：未安装显示「安装」、安装后恢复启用
  *   2. 本地 ComfyUI 安装流程：未填安装目录 → 去配置；安装目录输入即时校验（无效琥珀提示 / 有效绿色勾；Web 不显示浏览目录）；缺 6 项 → 下载/校验/复制 → 就绪
  *   3. 画布调整：具体插件入口（非去水印功能下拉）；遮罩可选；无高级参数
  *   4. 无遮罩运行：提示词原样送入 6 步工作流（无红色轮廓、无 suffix、无 mask 上传）
@@ -555,7 +555,7 @@ async function main() {
     let initialCoverUrl = '';
     let initialCoverPixel = null;
     let hardware0 = null;
-    // ===================== 1. 首页：隐藏插件下拉；顶栏「配置 / 新建 / 打开图片 / 插件管理」；八插件契约 =====================
+    // ===================== 1. 首页：隐藏插件下拉；顶栏「新建 / 打开图片 / 插件管理 / 配置」；八插件契约 =====================
     await page.goto(web.url, { waitUntil: 'networkidle' });
     await page.getByText('蘑菇鸭', { exact: true }).waitFor();
     const homePluginButton = page.locator('[data-testid="project-plugin-button"]');
@@ -571,8 +571,8 @@ async function main() {
     );
     assert.deepEqual(
       homeButtonTexts,
-      ['配置', '新建', '打开图片', '插件管理'],
-      '首页顶栏按钮顺序应为：配置 / 新建 / 打开图片 / 插件管理（刷新已移除，插件管理移到打开图片后面）',
+      ['新建', '打开图片', '插件管理', '配置'],
+      '首页顶栏按钮顺序应为：新建 / 打开图片 / 插件管理 / 配置（刷新已移除，配置移到插件管理后面）',
     );
     assert.equal(
       await page.locator('header').getByText('刷新', { exact: true }).count(),
@@ -1200,8 +1200,8 @@ async function main() {
     assert.match(await page.locator(`[data-testid="plugin-detail-${PLUGIN_ID}"]`).innerText(), /物体移除 Qwen-Image/);
     assert.match(await page.locator(`[data-testid="plugin-detail-${PLUGIN_ID}"]`).innerText(), /去水印/);
     assert.match(await page.locator(`[data-testid="plugin-detail-type"]`).innerText(), /本地 ComfyUI/);
-    assert.match(await page.locator('[data-testid="plugin-detail-current-version"]').innerText(), /v0\.1\.3/);
-    assert.match(await page.locator('[data-testid="plugin-detail-range"]').innerText(), />=0\.1\.0 <0\.2\.0/);
+    assert.match(await page.locator('[data-testid="plugin-detail-current-version"]').innerText(), /v0\.2\.0/);
+    assert.match(await page.locator('[data-testid="plugin-detail-range"]').innerText(), />=0\.1\.0 <0\.3\.0/);
     assert.match(await page.locator('[data-testid="plugin-detail-install"]').innerText(), /PrunaAI\/P-Q-Image-2\.1-Remove-Object|Qwen-Image 2\.1/);
     // 详情页展示量化版本与最低/推荐显存 + 本机适配结果
     const qwenDetailHardwareText = await page.locator('[data-testid="plugin-detail-hardware"]').innerText();
@@ -3782,8 +3782,8 @@ async function main() {
     // ===================== 18. 首页卡片重设计：静止只有封面；悬停才出现标题/尺寸日期/更多操作；重命名/删除仍可用 =====================
     assert.deepEqual(
       (await page.locator('header button').allInnerTexts()).map((t) => t.replace(/\s/g, '')),
-      ['配置', '新建', '打开图片', '插件管理'],
-      '返回首页后顶栏顺序仍为：配置 / 新建 / 打开图片 / 插件管理',
+      ['新建', '打开图片', '插件管理', '配置'],
+      '返回首页后顶栏顺序仍为：新建 / 打开图片 / 插件管理 / 配置',
     );
     assert.equal(
       await page.locator('header').getByText('刷新', { exact: true }).count(),
@@ -3913,7 +3913,7 @@ async function main() {
     assert.deepEqual(consoleErrors, [], `控制台出现 error：${consoleErrors.join('; ')}`);
 
     console.log('E2E PASS');
-    console.log('  ✓ 八个具体定向插件（物体移除 Qwen-Image / 局部重绘 SD 1.5 / 局部重绘 FLUX.1 / 提示词修图 Qwen-Image / 扩图 Qwen-Image / 文生图 Qwen-Image / 真实照片修复 RealRestorer / 抠图 Qwen-Image）；首页插件下拉完全隐藏、顶栏「配置 / 新建 / 打开图片 / 插件管理」（无刷新；新建与打开图片同为主按钮）');
+    console.log('  ✓ 八个具体定向插件（物体移除 Qwen-Image / 局部重绘 SD 1.5 / 局部重绘 FLUX.1 / 提示词修图 Qwen-Image / 扩图 Qwen-Image / 文生图 Qwen-Image / 真实照片修复 RealRestorer / 抠图 Qwen-Image）；首页插件下拉完全隐藏、顶栏「新建 / 打开图片 / 插件管理 / 配置」（无刷新；新建与打开图片同为主按钮）');
     console.log('  ✓ 安装流程：未填安装目录引导 → 本地配置 → 缺 6 项 → 确认下载 → 校验/复制 → 安装完整/已就绪');
     console.log('  ✓ 安装目录即时检查：非 ComfyUI 目录显示无效原因 → 带 models/+main.py 的目录显示绿色勾；Web 模式无浏览目录按钮');
     console.log('  ✓ 无遮罩：17 节点 6 步工作流，默认提示词无后缀、无红色轮廓、不传 mask');
@@ -3941,6 +3941,9 @@ async function main() {
   } catch (e) {
     await shot('99-failure.png').catch(() => {});
     console.error('E2E FAIL:', e instanceof Error ? e.message : e);
+    if (e instanceof Error && e.stack) {
+      console.error('E2E STACK:', e.stack.split('\n').slice(0, 6).join('\n'));
+    }
     if (pageErrors.length) console.error('pageErrors:', pageErrors);
     if (consoleErrors.length) console.error('consoleErrors:', consoleErrors);
     console.error('URL:', page.url());

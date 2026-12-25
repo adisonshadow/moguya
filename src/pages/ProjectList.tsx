@@ -472,16 +472,6 @@ const ProjectList: React.FC = () => {
             )
           ) : null}
           <Button
-            icon={<SettingOutlined />}
-            onClick={() => {
-              setSettingsTab('general');
-              setSettingsOpen(true);
-            }}
-            data-testid="project-open-settings-button"
-          >
-            配置
-          </Button>
-          <Button
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => setCreateOpen(true)}
@@ -509,6 +499,16 @@ const ProjectList: React.FC = () => {
             data-testid="project-open-plugins-button"
           >
             插件管理
+          </Button>
+          <Button
+            icon={<SettingOutlined />}
+            onClick={() => {
+              setSettingsTab('general');
+              setSettingsOpen(true);
+            }}
+            data-testid="project-open-settings-button"
+          >
+            配置
           </Button>
         </Space>
       </Header>

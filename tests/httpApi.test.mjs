@@ -448,7 +448,7 @@ test('GET /api/plugins：八插件（Qwen 1 / SD 2 / FLUX 3 / 提示词修图 4 
   assert.equal(res.json[0].capabilityLabel, '去水印');
   assert.match(res.json[0].description, /水印/);
   assert.equal(res.json[0].compatibility.supported, true);
-  assert.equal(res.json[0].compatibility.range, '>=0.1.0 <0.2.0');
+  assert.equal(res.json[0].compatibility.range, '>=0.1.0 <0.3.0');
   assert.equal(res.json[0].compatibility.currentAppVersion, APP_VERSION);
   assert.equal(res.json[0].compatibility.pluginApiVersion, 1);
   assert.deepEqual(res.json[0].ui, {
@@ -528,7 +528,7 @@ test('GET /api/plugins：八插件（Qwen 1 / SD 2 / FLUX 3 / 提示词修图 4 
   assert.equal(sd.capability, 'remove_watermark');
   assert.equal(sd.capabilityLabel, '去水印');
   assert.equal(sd.compatibility.supported, true);
-  assert.equal(sd.compatibility.range, '>=0.1.0 <0.2.0');
+  assert.equal(sd.compatibility.range, '>=0.1.0 <0.3.0');
   assert.equal(sd.supportsWorkflowOverride, true);
   // UI：hideCheckpoint 也在 publicManifest 中；SD 未声明 hideAdvancedParams → false
   assert.deepEqual(sd.ui, {
@@ -605,7 +605,7 @@ test('GET /api/plugins：八插件（Qwen 1 / SD 2 / FLUX 3 / 提示词修图 4 
   assert.deepEqual(flux.tags, ['去水印', '局部重绘', '擦除']);
   assert.deepEqual(flux.maskRequiredFor, ['comfyui'], 'FLUX 必须遮罩');
   assert.equal(flux.compatibility.supported, true);
-  assert.equal(flux.compatibility.range, '>=0.1.0 <0.2.0');
+  assert.equal(flux.compatibility.range, '>=0.1.0 <0.3.0');
   assert.equal('supportsWorkflowOverride' in flux, false);
   assert.equal('maskOutline' in flux, false);
   // hideAdvancedParams=true（隐藏全部高级参数），无 hideCheckpoint

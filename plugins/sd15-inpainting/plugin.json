@@ -14,7 +14,7 @@
   "entry": "index.mjs",
   "workflow": "workflows/sd15-inpainting.api.json",
   "supportsWorkflowOverride": true,
-  "engines": { "app": ">=0.1.0 <0.2.0", "pluginApi": 1 },
+  "engines": { "app": ">=0.1.0 <0.3.0", "pluginApi": 1 },
   "hardware": {
     "quantization": "fp16",
     "label": "FP16（SD 1.5 Inpainting 单 Checkpoint）",

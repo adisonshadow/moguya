@@ -84,7 +84,7 @@ export interface ImagePluginMaskOutline {
 
 /** 插件与宿主版本兼容信息（由宿主依据 manifest.engines 计算） */
 export interface ImagePluginCompatibility {
-  /** 宿主版本范围，例如 >=0.1.0 <0.2.0 */
+  /** 宿主版本范围，例如 >=0.1.0 <0.3.0 */
   range: string;
   /** 当前是否兼容 */
   supported: boolean;

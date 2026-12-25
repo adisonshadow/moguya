@@ -63,7 +63,7 @@ plugins/<id>/
   "maskRequiredFor": [],
   "entry": "index.mjs",
   "workflow": "workflows/qwen-image-2.1-remove-object.api.json",
-  "engines": { "app": ">=0.1.0 <0.2.0", "pluginApi": 1 },
+"engines": { "app": ">=0.1.0 <0.3.0", "pluginApi": 1 },
   "source": { "modelRepo": "https://huggingface.co/PrunaAI/P-Q-Image-2.1-Remove-Object", "license": "Qwen RESEARCH LICENSE AGREEMENT" },
   "defaults": { "prompt": "Remove the watermark or unwanted object from the image and reconstruct the background naturally. Keep all other details and textures unchanged.", "preserveSize": true, "brushSize": 56, "steps": 6, "cfg": 1, "denoise": 1 },
   "ui": { "imageLayerTool": true, "projectEntry": true, "hideAdvancedParams": true },

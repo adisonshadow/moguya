@@ -22,7 +22,7 @@
   },
   "entry": "index.mjs",
   "workflow": "workflows/qwen-image-2.1-matting.api.json",
-  "engines": { "app": ">=0.1.0 <0.2.0", "pluginApi": 1 },
+  "engines": { "app": ">=0.1.0 <0.3.0", "pluginApi": 1 },
   "hardware": {
     "quantization": "int8",
     "label": "INT8（Qwen-Image 2.1 扩散 + Qwen3-VL 8B INT8）",

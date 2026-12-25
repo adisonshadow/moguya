@@ -28,7 +28,7 @@ plugins/<id>/
 - `<id>` must match `^[a-z0-9][a-z0-9.-]{0,63}$` and equal the directory name. Never overwrite or delete a built-in plugin directory.
 - `type` is fixed to `llm`, `comfyui`, or `local-comfyui`; `providers` must be `["llm"]` or `["comfyui"]` matching the type. Built-ins are `local-comfyui` with `providers: ["comfyui"]`.
 - A plugin is a **specific model/workflow tool**, not a generic feature name. Set `capability`, `capabilityLabel`, `tags`, `keywords` and `defaults` accordingly.
-- `engines` must be compatible with the running app; built-ins use `{"app":">=0.1.0 <0.2.0","pluginApi":1}`. Keep the engine fields emitted by the scaffold unless you have verified another range.
+- `engines` must be compatible with the running app; built-ins use `{"app":">=0.1.0 <0.3.0","pluginApi":1}` (host 0.2.x). Keep the engine fields emitted by the scaffold unless you have verified another range.
 - `hardware` declares the quantization/precision and VRAM requirement. Use it honestly; do not declare a lower requirement just to avoid the acknowledgement gate.
   ```json
   "hardware": {

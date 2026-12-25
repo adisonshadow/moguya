@@ -60,7 +60,7 @@ scripts/moguya-mcp-stdio.mjs # MCP stdio（DSH 使用）
 integrations/dsh/moguya/     # DSH bundle（MCP client 配置 + moguya skill + icon/locale）
 agent/moguya-agent.json      # Agent 发现清单
 src/
-  pages/ProjectList.tsx      # 项目列表：顶栏「配置 / 新建 / 打开图片 / 插件管理」（无刷新；新建与打开图片同为主按钮）；卡片见 ProjectCard.tsx
+  pages/ProjectList.tsx      # 项目列表：顶栏「新建 / 打开图片 / 插件管理 / 配置」（无刷新；新建与打开图片同为主按钮）；卡片见 ProjectCard.tsx
   components/ProjectCard.tsx # 封面卡片：静止仅封面、悬停/聚焦渐显标题/尺寸日期 + More 菜单（重命名/删除）；触屏常显；无旧底部操作栏
   components/settings/       # 配置中心：本地 ComfyUI、显卡面板、插件管理/安装
   components/plugins/        # 画布右侧栏插件面板 + 安装弹窗

@@ -72,7 +72,7 @@ pnpm build     # 构建并打包（electron-builder）
 
 ### 1. 通用配置
 
-- **应用信息**：版本号（`__APP_VERSION__`，当前 0.1.3）、运行模式（Web 本地 / Electron）。
+- **应用信息**：版本号（`__APP_VERSION__`，当前 0.2.0）、运行模式（Web 本地 / Electron）。
 - **大模型 API**：OpenAI 兼容的图像编辑服务（名称、API 地址、API Key、模型名、协议、能力 tag、本地服务开关）。供 `llm` 类型插件选择（通用能力保留，当前内置插件不使用）。
   - `openai-images`（默认）：`POST {base}/v1/images/edits`（multipart）。
   - `openai-chat`：`POST /v1/chat/completions`（多模态输入，从响应中提取图片）。
@@ -96,7 +96,7 @@ pnpm build     # 构建并打包（electron-builder）
 - **未安装插件的入口**：列表中不显示启用开关，改为显示「**安装**」按钮；点击后打开该插件详细配置，并自动滚动到「插件安装检查」（自动检测缺失项），可继续确认下载安装。详情页头部同样暂不显示启用开关（显示「安装完成后可启用」）；安装完成且列表刷新后，列表与详情自动恢复「启用」开关。
 - 状态优先级：`版本不兼容 > 已禁用 > 待安装/未配置 > 已就绪`；模型/工作流缺失时显示「待安装」。
 - **启用/禁用**：修改写入 `pluginSettings[id].enabled`，点击底部保存后生效；禁用插件不会出现在执行入口，宿主也会拒绝运行。
-- **版本兼容**：由 `manifest.engines` 与宿主版本计算；不兼容插件仍列在列表中并展示原因，但不能启用或运行。当前八个插件都声明 `>=0.1.0 <0.2.0`、`pluginApi: 1`。
+- **版本兼容**：由 `manifest.engines` 与宿主版本计算；不兼容插件仍列在列表中并展示原因，但不能启用或运行。当前八个插件都声明 `>=0.1.0 <0.3.0`、`pluginApi: 1`（宿主从 0.1.3 升至 0.2.0，插件 API 未变，插件兼容范围同步放宽到 0.2.x；MCP 插件脚手架也生成 `<0.3.0` 范围）。
 - **详细配置**：
   - 版本兼容性（当前宿主/支持范围/插件 API）；
   - **安装信息**：模型文件（名称、大小、放置位置、说明）、安装方式、说明、当前就绪摘要；
@@ -178,7 +178,7 @@ pnpm build     # 构建并打包（electron-builder）
 ### 使用流程（画布调整条 + 右侧栏）
 
 1. **入口按插件名**：
-   - 项目列表顶栏的「插件」导入下拉**已完全隐藏**；顶栏按钮精简并重排为 **「配置 / 新建 / 打开图片 / 插件管理」**：移除「刷新」；「新建项目」按钮文案改为「新建」；「打开图片」改为与「新建」相同的主按钮样式；「插件管理」移到「打开图片」之后。**「打开图片」**紧跟在「新建」之后：选择一张图片即可按图片尺寸创建项目、生成初始图层与封面并打开编辑器，效果与把图片拖进项目列表相同。
+   - 项目列表顶栏的「插件」导入下拉**已完全隐藏**；顶栏按钮精简并重排为 **「新建 / 打开图片 / 插件管理 / 配置」**：移除「刷新」；「新建项目」按钮文案改为「新建」；「打开图片」改为与「新建」相同的主按钮样式；「插件管理」在「打开图片」之后，「配置」移到「插件管理」后面。**「打开图片」**紧跟在「新建」之后：选择一张图片即可按图片尺寸创建项目、生成初始图层与封面并打开编辑器，效果与把图片拖进项目列表相同。
    - **项目列表封面卡片（重设计）**：静止时只显示 4:3 作品封面——不显示标题、尺寸日期，也没有底部「打开 / 重命名 / 更多」操作栏；鼠标悬停或键盘聚焦时，底部渐变遮罩上才渐显项目名与「宽 × 高 · 日期」，右上角出现圆形「更多操作」按钮（下拉：重命名 / 删除）；点击封面任意位置打开项目。触屏/无 hover 设备自动常显信息与操作。打开/重命名/删除能力完整保留（重命名/删除走 More 菜单 + 原有确认弹窗）。
    - 编辑器中选中图片图层，右侧栏「插件」下显示各具体插件卡片：物体移除（去水印）、SD 1.5（去水印 / 轻量）、FLUX.1 Fill Dev（去水印 / 局部重绘 / 擦除）、提示词修图（提示词修图 / 图像编辑）、扩图（扩图 / 外扩）、文生图、**真实照片修复 RealRestorer（去模糊 / 去反光 / 老照片修复 / 降噪）**、**抠图 Qwen-Image（抠图 / 透明背景 / 主体提取）**。**未选择图片时也显示「插件」列表中的文生图入口卡片**（需要图片的工具插件不显示）；点击文生图卡片后，右侧栏进入该插件的细节面板（不再把提示词、分辨率、比例等表单直接铺在列表下方）；点击右上角退出图标回到插件列表。
    - 图片工具中的旧「AI 抠图」（仅 LLM API）与「转矢量」入口**暂时隐藏**（对应代码与流程保留，`EditorInspector.tsx` 顶部开关改回 `true` 即可恢复）；新的**抠图 Qwen-Image** 在「插件」列表中，不需要恢复旧入口。
@@ -593,7 +593,7 @@ pnpm test:e2e    # 构建 Web + 真实浏览器端到端（需本机 Chrome/Edge
 
 当前 `pnpm test` 共 **169 个用例**（全绿）：`matting` 9（抠图 Qwen-Image：manifest、9 节点 RGBA 工作流、自动/涂抹红轮廓、透明 PNG alpha 保留与 preserveSize、共享模型 + 工作流安装）、`pluginHost` 20、`comfyuiProvider` 30、`llmProvider` 14、`webRuntime` 8、`httpApi` 14、`pluginInstaller` 11、`maskOutline` 4、`comfyuiInstallDir` 3、`realrestorer` 7、`realrestorerInstall` 11、`hardware` 16（nvidia-smi / CIM / system_profiler 解析、`MOGUYA_HARDWARE_MOCK`/`DISABLE`、量化-显存匹配四态、`publicManifest.hardware`、`listPlugins.hardwareFit`、`startPluginInstall` 显存闸门、`/api/hardware` 与安装 ack）、`agentGateway` 22（MCP initialize/tools/list/tools/call、16 个工具、项目导入/编辑/文生图与封面、`includeImage`、插件 scaffold/write/validate 沙箱、安装显存闸门与 ack、token/远程拒绝、HTTP + 旧版 SSE + stdio + Web 同源 `/mcp` 挂载）。`tests/realrestorer.test.mjs`/`realrestorerInstall.test.mjs` 覆盖 RealRestorer 30 项真实安装与 4 节点工作流。
 
-E2E 为了快速验证：临时复制八个插件并把模型/自定义节点文件替换为很小的假文件（共享模型按 `model.path` 生成同一份假文件，保证 size/SHA 一致；RealRestorer 的 9 个节点文件 URL 也改写到本地 mock 源，不访问 raw.githubusercontent / jsDelivr），经本地 mock 下载源（`MOGUYA_HF_ENDPOINT`）真实走完安装检查 → 确认 → 下载/SHA 校验 → 工作流复制 → 已安装；再经 mock ComfyUI 验证 Qwen 6 步（无遮罩/有遮罩红轮廓）、SD 1.5 Inpainting 9 节点（必须遮罩、固定 Checkpoint）、FLUX.1 Fill Dev 14 节点（必须遮罩、ObjectRemoval LoRA、官方 fill 参数）、提示词修图 16 节点（无遮罩；底部无调整条、侧栏运行/应用、无说明/无 preserveSize 开关）、扩图 17 节点（Outpaint LoRA + 灰底合成画布/Scene 指令；画布橙色扩图框可拖拽/缩放/移到画布外，隐藏普通选择框，右侧栏配置与扩图到画布/向外扩 20%，结果图层/画布扩展/原图层平移）、文生图 14 节点（EmptyLatentImage 1024×576 + 1×1 占位图）、抠图 9 节点（自动 / 涂抹红轮廓、SaveImageAdvanced RGBA 输出）工作流；还覆盖首页顶栏重排（配置 / 新建 / 打开图片 / 插件管理，无刷新；新建/打开图片同为 primary）、**封面卡片重设计**（静止只显示封面、信息/操作透明度为 0；悬停渐显项目名/尺寸日期/更多操作；重命名与删除经 More 菜单完成并校验 API 同步）、顶栏鼠标/手形 segment、手形拖拽平移、中键临时平移释放恢复、安装目录无效/有效校验、打开图片、八插件安装门槛、**真实照片修复 RealRestorer**（卡片 4 个 tag、侧栏「常用提示词」+ 4 个提示词回填、开始/应用/取消位于常用提示词下方、无底部调整条、安装弹窗缺 30 项/自定义节点 `nodes.py`）、**抠图 Qwen-Image**（卡片 4 个 tag → 共享模型复用、只缺 1 个 RGBA 工作流（8 GB 需勾选显存确认）→ 安装成功 `items=4`/工作流落盘 → 遮罩可选笔刷 +「常用提示词」4 个按钮 + 下方开始处理 → 自动抠图（官方提示词、上传原图无红轮廓、9 节点 RGBA）→ **未应用前画布直接预览 RGBA 结果：原图层隐藏、透明区显示棋盘格（截图像素验证不透出原图蓝色）→ 取消结果恢复原图（像素恢复 #335577）→ 再次运行并应用** → 结果保存后仍带 alpha/透明像素且 800×600 回贴 → 涂抹主体（红轮廓上传、提示词追加、RGBA 结果、预览透明区棋盘格）→ 应用与项目封面更新）、**本地显卡**（首页/项目列表**不显示** `project-hardware-status` 状态条；配置中心本地显卡面板/刷新/8 插件适配表；插件列表与详情硬件徽标；安装确认弹窗在 8GB 下显存不足需勾选确认，RealRestorer / 抠图未勾选时禁用、勾选后可点；SD 1.5 匹配无需确认；截图 `test-results/e2e/02c-settings-hardware-panel.png`、`36c-realrestorer-hardware-warning.png`、`36e-matting-install-gate.png`–`36m-matting-paint-applied.png`、`36i2-matting-auto-cancelled.png`、`38-project-cards-rest.png`、`38b-project-cards-hover.png`）、文生图入口卡片（未选图片/选图片）→ 点击进入右侧栏细节 → 1K/2K/3K/比例/等于画布 → 生成 → 退出回列表、新图层与画布扩展、自动保存/立即返回/重开恢复、项目封面自动更新、模型缺失时的安装入口、Web 导出真实下载与提示。详见 [tests/README.md](./tests/README.md) 与 `test-results/e2e/`。
+E2E 为了快速验证：临时复制八个插件并把模型/自定义节点文件替换为很小的假文件（共享模型按 `model.path` 生成同一份假文件，保证 size/SHA 一致；RealRestorer 的 9 个节点文件 URL 也改写到本地 mock 源，不访问 raw.githubusercontent / jsDelivr），经本地 mock 下载源（`MOGUYA_HF_ENDPOINT`）真实走完安装检查 → 确认 → 下载/SHA 校验 → 工作流复制 → 已安装；再经 mock ComfyUI 验证 Qwen 6 步（无遮罩/有遮罩红轮廓）、SD 1.5 Inpainting 9 节点（必须遮罩、固定 Checkpoint）、FLUX.1 Fill Dev 14 节点（必须遮罩、ObjectRemoval LoRA、官方 fill 参数）、提示词修图 16 节点（无遮罩；底部无调整条、侧栏运行/应用、无说明/无 preserveSize 开关）、扩图 17 节点（Outpaint LoRA + 灰底合成画布/Scene 指令；画布橙色扩图框可拖拽/缩放/移到画布外，隐藏普通选择框，右侧栏配置与扩图到画布/向外扩 20%，结果图层/画布扩展/原图层平移）、文生图 14 节点（EmptyLatentImage 1024×576 + 1×1 占位图）、抠图 9 节点（自动 / 涂抹红轮廓、SaveImageAdvanced RGBA 输出）工作流；还覆盖首页顶栏重排（新建 / 打开图片 / 插件管理 / 配置，无刷新；新建/打开图片同为 primary）、**封面卡片重设计**（静止只显示封面、信息/操作透明度为 0；悬停渐显项目名/尺寸日期/更多操作；重命名与删除经 More 菜单完成并校验 API 同步）、顶栏鼠标/手形 segment、手形拖拽平移、中键临时平移释放恢复、安装目录无效/有效校验、打开图片、八插件安装门槛、**真实照片修复 RealRestorer**（卡片 4 个 tag、侧栏「常用提示词」+ 4 个提示词回填、开始/应用/取消位于常用提示词下方、无底部调整条、安装弹窗缺 30 项/自定义节点 `nodes.py`）、**抠图 Qwen-Image**（卡片 4 个 tag → 共享模型复用、只缺 1 个 RGBA 工作流（8 GB 需勾选显存确认）→ 安装成功 `items=4`/工作流落盘 → 遮罩可选笔刷 +「常用提示词」4 个按钮 + 下方开始处理 → 自动抠图（官方提示词、上传原图无红轮廓、9 节点 RGBA）→ **未应用前画布直接预览 RGBA 结果：原图层隐藏、透明区显示棋盘格（截图像素验证不透出原图蓝色）→ 取消结果恢复原图（像素恢复 #335577）→ 再次运行并应用** → 结果保存后仍带 alpha/透明像素且 800×600 回贴 → 涂抹主体（红轮廓上传、提示词追加、RGBA 结果、预览透明区棋盘格）→ 应用与项目封面更新）、**本地显卡**（首页/项目列表**不显示** `project-hardware-status` 状态条；配置中心本地显卡面板/刷新/8 插件适配表；插件列表与详情硬件徽标；安装确认弹窗在 8GB 下显存不足需勾选确认，RealRestorer / 抠图未勾选时禁用、勾选后可点；SD 1.5 匹配无需确认；截图 `test-results/e2e/02c-settings-hardware-panel.png`、`36c-realrestorer-hardware-warning.png`、`36e-matting-install-gate.png`–`36m-matting-paint-applied.png`、`36i2-matting-auto-cancelled.png`、`38-project-cards-rest.png`、`38b-project-cards-hover.png`）、文生图入口卡片（未选图片/选图片）→ 点击进入右侧栏细节 → 1K/2K/3K/比例/等于画布 → 生成 → 退出回列表、新图层与画布扩展、自动保存/立即返回/重开恢复、项目封面自动更新、模型缺失时的安装入口、Web 导出真实下载与提示。详见 [tests/README.md](./tests/README.md) 与 `test-results/e2e/`。
 
 ## 安全提示
 

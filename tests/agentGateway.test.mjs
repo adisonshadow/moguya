@@ -954,7 +954,7 @@ test('moguya_plugin_scaffold：生成合法骨架、自定义工作流、拒绝�
   assert.deepEqual(manifest.maskRequiredFor, []);
   assert.equal(manifest.entry, 'index.mjs');
   assert.equal(manifest.workflow, 'workflows/agent-demo.api.json');
-  assert.deepEqual(manifest.engines, { app: '>=0.1.0 <0.2.0', pluginApi: 1 });
+  assert.deepEqual(manifest.engines, { app: '>=0.1.0 <0.3.0', pluginApi: 1 });
   assert.deepEqual(manifest.hardware, { quantization: 'fp16', label: 'FP16 测试', minVramGb: 4, recommendedVramGb: 6, notes: '仅测试' });
   assert.deepEqual(manifest.defaults, {
     prompt: '把图片变成水彩风格',

@@ -335,9 +335,9 @@ test('manifest 契约：order 8 / 抠图 / tags / maskOutline / hardware int8 12
   assert.equal(p.hardware.recommendedVramGb, 16);
   assert.match(p.hardware.label, /INT8/);
   assert.deepEqual(p.compatibility, {
-    range: '>=0.1.0 <0.2.0',
+    range: '>=0.1.0 <0.3.0',
     supported: true,
-    currentAppVersion: '0.1.3',
+    currentAppVersion: '0.2.0',
     pluginApiVersion: 1,
     pluginApiSupported: true,
   });

@@ -216,7 +216,7 @@ async function createRealrestorerFixture() {
       providers: ['comfyui'],
       maskRequiredFor: [],
       entry: 'index.mjs',
-      engines: { app: '>=0.1.0 <0.2.0', pluginApi: 1 },
+    engines: { app: '>=0.1.0 <0.3.0', pluginApi: 1 },
       defaults: { prompt: 'Restore the photo.', preserveSize: true },
       workflow: WORKFLOW_SOURCE,
       install: {

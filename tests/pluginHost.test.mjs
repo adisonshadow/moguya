@@ -332,7 +332,7 @@ test('listPlugins 发现 8 个真实插件并按 order 排序：Qwen 1 / SD 1.5 
 
   // 版本兼容信息由宿主根据 manifest.engines 计算（当前宿主 0.1.x / pluginApi 1）
   assert.deepEqual(p.compatibility, {
-    range: '>=0.1.0 <0.2.0',
+    range: '>=0.1.0 <0.3.0',
     supported: true,
     currentAppVersion: APP_VERSION,
     pluginApiVersion: PLUGIN_API_VERSION,
@@ -486,7 +486,7 @@ test('listPlugins 发现 8 个真实插件并按 order 排序：Qwen 1 / SD 1.5 
   assert.equal('installStatus' in s, false, '未传 getSettings 时不应合并 installStatus');
   assert.equal('maskOutline' in s, false, 'SD 1.5 不做红轮廓预处理，直接把遮罩上传给 ComfyUI');
   assert.deepEqual(s.compatibility, {
-    range: '>=0.1.0 <0.2.0',
+    range: '>=0.1.0 <0.3.0',
     supported: true,
     currentAppVersion: APP_VERSION,
     pluginApiVersion: PLUGIN_API_VERSION,
@@ -652,7 +652,7 @@ test('listPlugins 发现 8 个真实插件并按 order 排序：Qwen 1 / SD 1.5 
   assert.equal('maskOutline' in f, false, 'FLUX 不画红轮廓，直接上传 image + mask');
   assert.equal('installStatus' in f, false, '未传 getSettings 时不应合并 installStatus');
   assert.deepEqual(f.compatibility, {
-    range: '>=0.1.0 <0.2.0',
+    range: '>=0.1.0 <0.3.0',
     supported: true,
     currentAppVersion: APP_VERSION,
     pluginApiVersion: PLUGIN_API_VERSION,
@@ -841,7 +841,7 @@ test('listPlugins 发现 8 个真实插件并按 order 排序：Qwen 1 / SD 1.5 
   assert.equal('supportsWorkflowOverride' in pe, false);
   assert.equal('installStatus' in pe, false);
   assert.deepEqual(pe.compatibility, {
-    range: '>=0.1.0 <0.2.0',
+    range: '>=0.1.0 <0.3.0',
     supported: true,
     currentAppVersion: APP_VERSION,
     pluginApiVersion: PLUGIN_API_VERSION,
@@ -985,7 +985,7 @@ test('listPlugins 发现 8 个真实插件并按 order 排序：Qwen 1 / SD 1.5 
   assert.equal('supportsWorkflowOverride' in op, false);
   assert.equal('installStatus' in op, false);
   assert.deepEqual(op.compatibility, {
-    range: '>=0.1.0 <0.2.0',
+    range: '>=0.1.0 <0.3.0',
     supported: true,
     currentAppVersion: APP_VERSION,
     pluginApiVersion: PLUGIN_API_VERSION,
@@ -1150,7 +1150,7 @@ test('listPlugins 发现 8 个真实插件并按 order 排序：Qwen 1 / SD 1.5 
   assert.equal('supportsWorkflowOverride' in t2i, false);
   assert.equal('installStatus' in t2i, false);
   assert.deepEqual(t2i.compatibility, {
-    range: '>=0.1.0 <0.2.0',
+    range: '>=0.1.0 <0.3.0',
     supported: true,
     currentAppVersion: APP_VERSION,
     pluginApiVersion: PLUGIN_API_VERSION,
@@ -1303,7 +1303,7 @@ test('listPlugins 发现 8 个真实插件并按 order 排序：Qwen 1 / SD 1.5 
   assert.equal('supportsWorkflowOverride' in rr, false);
   assert.equal('installStatus' in rr, false);
   assert.deepEqual(rr.compatibility, {
-    range: '>=0.1.0 <0.2.0',
+    range: '>=0.1.0 <0.3.0',
     supported: true,
     currentAppVersion: APP_VERSION,
     pluginApiVersion: PLUGIN_API_VERSION,
@@ -1503,7 +1503,7 @@ test('listPlugins 发现 8 个真实插件并按 order 排序：Qwen 1 / SD 1.5 
   assert.equal('supportsWorkflowOverride' in m, false);
   assert.equal('installStatus' in m, false);
   assert.deepEqual(m.compatibility, {
-    range: '>=0.1.0 <0.2.0',
+    range: '>=0.1.0 <0.3.0',
     supported: true,
     currentAppVersion: APP_VERSION,
     pluginApiVersion: PLUGIN_API_VERSION,
@@ -2855,17 +2855,17 @@ test('runPlugin options 通用合并优先级（探针 fixture，Qwen/FLUX 形�
 
 test('appInfo：satisfiesVersionRange 支持常见范围，checkPluginCompatibility 计算宿主版本与 pluginApi 兼容性', () => {
   assert.match(APP_VERSION, /^\d+\.\d+\.\d+/);
-  assert.equal(APP_VERSION, '0.1.3');
+  assert.equal(APP_VERSION, '0.2.0');
   assert.equal(PLUGIN_API_VERSION, 1);
 
-  for (const range of ['>=0.1.0 <0.2.0', '^0.1.0', '~0.1.0', '0.1.x', '*', '']) {
+  for (const range of ['>=0.1.0 <0.3.0', '^0.2.0', '~0.2.0', '0.2.x', '*', '']) {
     assert.equal(
       satisfiesVersionRange(APP_VERSION, range),
       true,
       `范围 ${JSON.stringify(range)} 应匹配当前宿主 ${APP_VERSION}`,
     );
   }
-  for (const range of ['>=9.0.0', '<0.1.0', '0.2.x', '^0.2.0']) {
+  for (const range of ['>=9.0.0', '<0.1.0', '>=0.1.0 <0.2.0', '0.1.x', '^0.1.0', '~0.1.0']) {
     assert.equal(satisfiesVersionRange(APP_VERSION, range), false, `范围 ${range} 不应匹配 ${APP_VERSION}`);
   }
   assert.equal(satisfiesVersionRange('0.2.0', '>=0.1.0 <0.2.0'), false);
@@ -2873,9 +2873,9 @@ test('appInfo：satisfiesVersionRange 支持常见范围，checkPluginCompatibil
   assert.equal(satisfiesVersionRange('0.1.3', '>=9.0.0 || >=0.1.0 <0.2.0'), true, '|| 备选范围');
   assert.equal(satisfiesVersionRange('not-a-version', '*'), false, '无法解析的版本不兼容');
 
-  const ok = checkPluginCompatibility({ engines: { app: '>=0.1.0 <0.2.0', pluginApi: 1 } });
+  const ok = checkPluginCompatibility({ engines: { app: '>=0.1.0 <0.3.0', pluginApi: 1 } });
   assert.equal(ok.supported, true);
-  assert.equal(ok.range, '>=0.1.0 <0.2.0');
+  assert.equal(ok.range, '>=0.1.0 <0.3.0');
   assert.equal(ok.currentAppVersion, APP_VERSION);
   assert.equal(ok.pluginApiVersion, 1);
   assert.equal(ok.pluginApiSupported, true);
@@ -2891,11 +2891,11 @@ test('appInfo：satisfiesVersionRange 支持常见范围，checkPluginCompatibil
   assert.match(futureApp.reason, />=9\.0\.0/);
   assert.match(futureApp.reason, new RegExp(APP_VERSION.replace(/\./g, '\\.')));
 
-  const futureApi = checkPluginCompatibility({ engines: { app: '>=0.1.0 <0.2.0', pluginApi: 99 } });
+  const futureApi = checkPluginCompatibility({ engines: { app: '>=0.1.0 <0.3.0', pluginApi: 99 } });
   assert.equal(futureApi.supported, false);
   assert.equal(futureApi.pluginApiSupported, false);
   assert.equal(futureApi.pluginApiVersion, 99);
-  assert.equal(futureApi.range, '>=0.1.0 <0.2.0');
+  assert.equal(futureApi.range, '>=0.1.0 <0.3.0');
   assert.match(futureApi.reason, /插件 API v99/);
   assert.match(futureApi.reason, /v1/);
 });
@@ -3254,7 +3254,7 @@ test('插件兼容与启停：engines 不兼容被 listPlugins 标记、runPlugi
     await writePluginFixture(
       pluginsRoot,
       'compatible',
-      { ...base, id: 'compatible', name: '兼容插件', engines: { app: '>=0.1.0 <0.2.0', pluginApi: 1 } },
+    { ...base, id: 'compatible', name: '兼容插件', engines: { app: '>=0.1.0 <0.3.0', pluginApi: 1 } },
       DEFAULT_ENTRY,
     );
     await writePluginFixture(
@@ -3266,7 +3266,7 @@ test('插件兼容与启停：engines 不兼容被 listPlugins 标记、runPlugi
     await writePluginFixture(
       pluginsRoot,
       'future-api',
-      { ...base, id: 'future-api', name: '要求未来插件 API', engines: { app: '>=0.1.0 <0.2.0', pluginApi: 99 } },
+    { ...base, id: 'future-api', name: '要求未来插件 API', engines: { app: '>=0.1.0 <0.3.0', pluginApi: 99 } },
       DEFAULT_ENTRY,
     );
 
@@ -3275,7 +3275,7 @@ test('插件兼容与启停：engines 不兼容被 listPlugins 标记、runPlugi
     assert.ok(byId.compatible && byId['future-app'] && byId['future-api'], '不兼容插件仍应被列出并带 compatibility 标记');
 
     assert.equal(byId.compatible.compatibility.supported, true);
-    assert.equal(byId.compatible.compatibility.range, '>=0.1.0 <0.2.0');
+  assert.equal(byId.compatible.compatibility.range, '>=0.1.0 <0.3.0');
     assert.equal(byId.compatible.compatibility.currentAppVersion, APP_VERSION);
     assert.equal(byId.compatible.compatibility.pluginApiSupported, true);
 
@@ -3286,7 +3286,7 @@ test('插件兼容与启停：engines 不兼容被 listPlugins 标记、runPlugi
     assert.equal(byId['future-api'].compatibility.supported, false);
     assert.equal(byId['future-api'].compatibility.pluginApiSupported, false);
     assert.equal(byId['future-api'].compatibility.pluginApiVersion, 99);
-    assert.equal(byId['future-api'].compatibility.range, '>=0.1.0 <0.2.0');
+  assert.equal(byId['future-api'].compatibility.range, '>=0.1.0 <0.3.0');
     assert.match(byId['future-api'].compatibility.reason, /插件 API v99/);
 
     const runCompat = (pluginId, settings) =>
