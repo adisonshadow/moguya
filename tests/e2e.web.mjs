@@ -3,7 +3,7 @@
  * 本地 Web 模式端到端验收（无 Electron）：
  *   pnpm test:e2e
  *
- * 覆盖七个定向本地 ComfyUI 插件：
+ * 覆盖八个定向本地 ComfyUI 插件：
  *   · 物体移除 Qwen-Image（PrunaAI/P-Q-Image-2.1-Remove-Object + 6 步 ComfyUI 工作流，tag 去水印）
  *   · 局部重绘 SD 1.5（runwayml/stable-diffusion-inpainting，tag 去水印 + 轻量）
  *   · 局部重绘 FLUX.1（FLUX.1 Fill Dev + ObjectRemovalFluxFill LoRA，tags 去水印 + 局部重绘 + 擦除）
@@ -11,7 +11,8 @@
  *   · 扩图 Qwen-Image（PrunaAI/P-Q-Image-2.1-Outpaint 6 步 LoRA + 6 步蒸馏，17 节点；画布橙色扩图框可拖拽/缩放/移到画布外，右侧栏配置 + 扩图到画布 + 向外扩 20%）
  *   · 文生图 Qwen-Image（Qwen-Image-2.1 文生图，14 节点 T2I；1K/2K/3K、比例/等于画布；未选图片/选图片都在「插件」列表显示入口卡片，点击进入右侧栏细节）
  *   · 真实照片修复 RealRestorer（order 7，无遮罩、4 节点自定义节点工作流、20 模型 + 9 节点文件 + 1 工作流；ui.promptPlaceholder + 4 个 ui.promptPresets 快捷任务；卡片进入右侧栏，画布底部无调整条）
- *   1. 首页：插件下拉完全隐藏；「新建项目」后紧跟「打开图片」；七个插件契约/排序；插件配置：未安装显示「安装」、安装后恢复启用
+ *   · 抠图 Qwen-Image（order 8，Qwen-Image 2.1 原生 RGBA 透明通道，9 节点官方背景移除工作流、无 6 步 LoRA；3 共享模型 + 1 工作流；不涂抹自动抠图 / 涂抹整个主体后宿主画红轮廓只保留主体；输出带 alpha 的透明 PNG）
+ *   1. 首页：插件下拉完全隐藏；「新建项目」后紧跟「打开图片」；八个插件契约/排序；插件配置：未安装显示「安装」、安装后恢复启用
  *   2. 本地 ComfyUI 安装流程：未填安装目录 → 去配置；安装目录输入即时校验（无效琥珀提示 / 有效绿色勾；Web 不显示浏览目录）；缺 6 项 → 下载/校验/复制 → 就绪
  *   3. 画布调整：具体插件入口（非去水印功能下拉）；遮罩可选；无高级参数
  *   4. 无遮罩运行：提示词原样送入 6 步工作流（无红色轮廓、无 suffix、无 mask 上传）
@@ -27,10 +28,11 @@
  *   14. 扩图：共享模型 + Outpaint LoRA/工作流安装 → 画布上橙色扩图框（无旋转、8 向手柄、可拖到画布外；隐藏普通选择/resize 框）→ 拖拽/缩放/扩图到画布/向外扩 20% → 灰底 (128,128,128) 画布 + Scene 指令 → 17 节点 → 新图层/扩展画布/图层平移
  *   15. 提示词画图：未选图片与选图片都显示插件入口卡片（不直接展开）；点击卡片 → 右侧栏细节；安装门槛；1K/2K/3K + 7 比例/等于画布；14 节点 T2I（1024×576 + 1×1 占位图）→ 新图层；退出细节回插件列表
  *   15b. 真实照片修复 RealRestorer：插件卡片带 4 个 tags；进入右侧栏后显示 promptPlaceholder + 4 个快捷任务按钮；点击预设回填 textarea；无画布底部调整条（开始处理/应用在右侧栏）；安装弹窗显示缺 30 项（20 模型 + 9 自定义节点 + 1 工作流）；全程不访问 raw.githubusercontent / jsDelivr
+ *   15c. 抠图 Qwen-Image：卡片带 4 个 tags → 安装弹窗只缺 1 个工作流（3 个共享模型随 Qwen 已装，8 GB 需勾选显存确认）→ 安装后显示笔刷/清除遮罩（遮罩可选）+ 4 个快捷任务 → 自动抠图（官方提示词、上传原图无红轮廓、9 节点 RGBA 工作流）→ 结果保存后仍带 alpha/透明像素且尺寸回贴 800×600 → 涂抹主体（宿主红轮廓、prompt 追加 outlined in red 两段约束、不上传 mask）→ 结果仍为透明 RGBA
  *   16. 项目封面：打开图片即有封面；自动保存后封面自动更新为 640 长边缩略图；Qwen 与 T2I 后内容/尺寸/URL 版本均更新，列表卡片显示最新截图
  *   17. 顶栏交互模式：中部鼠标（图层选择）/ 手形（平移画布）单选 segment（图标垂直居中）；手形拖拽平移；按住中键临时进入平移、释放恢复；平移时扩图框随视野移动而目标尺寸不变；鼠标滚轮、触控板双指缩放（ctrl+wheel）= 画布缩放；segment 后独立「居中并适合画布」按钮（已居中 fit 隐藏）；原始图片/文件菜单按钮隐藏（代码留底）；自动保存状态改为灰字精简「已保存 HH:mm」并移到居中 fit 按钮后；「暂无漫剧项目」保存到素材按钮及相关弹窗/处理代码删除
  *
- * 七个插件中 Qwen 系列共享基础模型（同 size/sha 假文件由 model.path 确定性生成）+ 各自 LoRA；RealRestorer 使用独有模型 + 自定义节点包；
+ * 八个插件中 Qwen 系列共享 3 个基础模型（同 size/sha 假文件由 model.path 确定性生成）+ 各自 LoRA（抠图只用共享基础模型、无 LoRA）；RealRestorer 使用独有模型 + 自定义节点包；
  * E2E 复制 plugins 到临时目录改写为很小的假模型文件 + 本地 mock 下载源，通过 MOGUYA_HF_ENDPOINT 指到本地 HTTP 服务器（模型）；
  * RealRestorer 的自定义节点文件 URL 也被改写到同一个本地 mock 服务器（`/moguya-e2e-nodes/...`），绝不访问 raw.githubusercontent / jsDelivr。
  * 安装器真实执行检查/下载/hash/写入/轮询流程。真实模型合计约 83 GiB+。
@@ -51,6 +53,7 @@ import {
   makeTempDir,
   cleanupTempDir,
   makeImageBuffer,
+  makeTransparentImageBuffer,
 } from './helpers/mockServers.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -63,6 +66,32 @@ const OUTPAINT_PLUGIN_ID = 'qwen-image-2.1-outpaint';
 const T2I_PLUGIN_ID = 'qwen-image-2.1-text-to-image';
 const REALRESTORER_PLUGIN_ID = 'realrestorer';
 const REALRESTORER_PLUGIN_NAME = '真实照片修复 RealRestorer';
+const MATTING_PLUGIN_ID = 'qwen-image-2.1-matting';
+const MATTING_PLUGIN_NAME = '抠图 Qwen-Image';
+const MATTING_DEFAULT_PROMPT = 'Remove the background, and output a PNG image';
+const MATTING_PRESERVE_PROMPT =
+  'Keep only the subject outlined in red and remove everything else, including the background.';
+const MATTING_PROMPT_SUFFIX =
+  'Remove the red outline as well and output a PNG image with a transparent background.';
+const MATTING_TAGS = ['抠图', '透明背景', '主体提取', 'Qwen-Image 2.1'];
+const MATTING_PROMPT_PRESETS = [
+  { label: '自动抠图', prompt: MATTING_DEFAULT_PROMPT },
+  {
+    label: '保留人物',
+    prompt:
+      'Remove the background and keep only the person, and output a PNG image with a transparent background.',
+  },
+  {
+    label: '保留商品',
+    prompt:
+      'Remove the background and keep only the product, and output a PNG image with a transparent background.',
+  },
+  {
+    label: '保留宠物',
+    prompt:
+      'Remove the background and keep only the pet, and output a PNG image with a transparent background.',
+  },
+];
 const REALRESTORER_NODE_TARGET = 'custom_nodes/ComfyUI-RealRestorer';
 const REALRESTORER_NODE_FILE_PATHS = [
   '__init__.py',
@@ -93,6 +122,7 @@ const ALL_INSTALL_IDS = [
   OUTPAINT_PLUGIN_ID,
   T2I_PLUGIN_ID,
   REALRESTORER_PLUGIN_ID,
+  MATTING_PLUGIN_ID,
 ];
 const COMFY_COLOR = '#cc7733';
 const SAMPLE_W = 800;
@@ -264,7 +294,7 @@ async function main() {
   const modelFiles = new Map();
   const manifestsById = new Map();
   const pendingNodeFiles = [];
-  // 七个插件共用的 Qwen 基础模型/LoRA 使用同一份假文件（同一 size/sha），避免逐插件 shrink 时互相覆盖。
+  // 八个插件共用的 Qwen 基础模型/LoRA 使用同一份假文件（同一 size/sha），避免逐插件 shrink 时互相覆盖。
   for (const id of ALL_INSTALL_IDS) {
     const dir = path.join(pluginsRoot, id);
     const mfPath = path.join(dir, 'plugin.json');
@@ -306,6 +336,7 @@ async function main() {
   const promptEditManifest = manifestsById.get(PROMPT_EDIT_PLUGIN_ID);
   const outpaintManifest = manifestsById.get(OUTPAINT_PLUGIN_ID);
   const t2iManifest = manifestsById.get(T2I_PLUGIN_ID);
+  const mattingManifest = manifestsById.get(MATTING_PLUGIN_ID);
   const pluginDir = path.join(pluginsRoot, PLUGIN_ID);
 
   const modelServer = await startMockModelServer({ files: modelFiles });
@@ -472,11 +503,35 @@ async function main() {
     return { width: meta.width, height: meta.height, pixel: [...pixel] };
   };
 
+  /** 等待最新项目保存的图片结果带 alpha 且存在透明像素（RGBA 抠图结果落盘验证）。 */
+  const waitForSavedRgbaImage = async (label) =>
+    waitUntil(
+      async () => {
+        const list = await apiJson(web.url, '/api/image-projects');
+        if (!list.length) return null;
+        const doc = await apiJson(web.url, `/api/image-projects/${list[0].id}/doc`);
+        if (!doc.ok || !Array.isArray(doc.objects)) return null;
+        const img = doc.objects.find((o) => o.type === 'image');
+        if (!img || typeof img.src !== 'string' || !img.src.startsWith('data:')) return null;
+        const buffer = Buffer.from(img.src.split(',')[1], 'base64');
+        const meta = await sharp(buffer).metadata();
+        if (meta.hasAlpha !== true || meta.channels !== 4) return null;
+        const rgba = await sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+        let transparent = 0;
+        for (let i = 3; i < rgba.data.length; i += 4) {
+          if (rgba.data[i] === 0) transparent += 1;
+        }
+        if (transparent <= 0) return null;
+        return { img, buffer, meta, rgba, transparent };
+      },
+      { timeout: 15000, label },
+    );
+
   try {
     let initialCoverUrl = '';
     let initialCoverPixel = null;
     let hardware0 = null;
-    // ===================== 1. 首页：隐藏插件下拉；新建项目后紧跟「打开图片」；七插件契约 =====================
+    // ===================== 1. 首页：隐藏插件下拉；新建项目后紧跟「打开图片」；八插件契约 =====================
     await page.goto(web.url, { waitUntil: 'networkidle' });
     await page.getByText('蘑菇鸭', { exact: true }).waitFor();
     const homePluginButton = page.locator('[data-testid="project-plugin-button"]');
@@ -515,11 +570,11 @@ async function main() {
     if (hardware0.available) assert.ok(hardware0.primary?.name, '已检测到显卡时应返回 primary.name');
 
     const apiPlugins0 = await apiJson(web.url, '/api/plugins');
-    assert.equal(apiPlugins0.length, 7, '应有七个定向插件');
+    assert.equal(apiPlugins0.length, 8, '应有八个定向插件');
     assert.deepEqual(
       apiPlugins0.map((p) => p.id),
       ALL_INSTALL_IDS,
-      '插件顺序：Qwen 物体移除、SD、FLUX、提示词修图、扩图、提示词画图、真实照片修复 RealRestorer',
+      '插件顺序：Qwen 物体移除、SD、FLUX、提示词修图、扩图、提示词画图、真实照片修复 RealRestorer、抠图 Qwen-Image',
     );
     assert.equal(apiPlugins0[0].name, '物体移除 Qwen-Image');
     assert.equal(apiPlugins0[0].type, 'local-comfyui');
@@ -558,6 +613,16 @@ async function main() {
         assert.equal(
           apiPlugins0.find((p) => p.id === REALRESTORER_PLUGIN_ID).hardwareFit.minVramGb,
           24,
+        );
+        assert.equal(
+          apiPlugins0.find((p) => p.id === MATTING_PLUGIN_ID).hardwareFit.status,
+          'insufficient',
+          '8 GB 机器上抠图（最低 12 GB）应显存不足',
+        );
+        assert.equal(
+          apiPlugins0.find((p) => p.id === MATTING_PLUGIN_ID).hardwareFit.requiredAck,
+          true,
+          '8 GB 机器上抠图安装前应要求确认显存不足',
         );
       }
     } else {
@@ -820,6 +885,153 @@ async function main() {
     assert.equal(realrestorer0.workflowTemplate.includes('LoadImageMask'), false);
     assert.equal(realrestorer0.workflowTemplate.includes('CheckpointLoader'), false);
 
+    // 抠图 Qwen-Image（order 8）：3 共享模型 + 1 工作流 = 4 项；maskOutline + 官方红轮廓/透明 PNG 约束；9 节点 RGBA 工作流
+    const matting0 = apiPlugins0.find((p) => p.id === MATTING_PLUGIN_ID);
+    assert.ok(matting0, '应有抠图 Qwen-Image 插件');
+    assert.equal(matting0.name, MATTING_PLUGIN_NAME);
+    assert.equal(matting0.version, '1.0.0');
+    assert.equal(matting0.order, 8, '抠图 Qwen-Image 应为 order 8（最后一个）');
+    assert.equal(matting0.type, 'local-comfyui');
+    assert.deepEqual(matting0.providers, ['comfyui']);
+    assert.equal(matting0.capability, 'matting');
+    assert.equal(matting0.capabilityLabel, '抠图');
+    assert.deepEqual(matting0.tags, MATTING_TAGS);
+    assert.deepEqual(matting0.maskRequiredFor, []);
+    assert.equal('supportsWorkflowOverride' in matting0, false);
+    assert.equal(matting0.enabled, true);
+    assert.equal(matting0.hardware.quantization, 'int8');
+    assert.equal(matting0.hardware.minVramGb, 12);
+    assert.equal(matting0.hardware.recommendedVramGb, 16);
+    assert.match(matting0.hardware.label, /INT8/);
+    assert.equal(matting0.ui.imageLayerTool, true);
+    assert.equal(matting0.ui.projectEntry, true);
+    assert.equal(matting0.ui.hideAdvancedParams, true);
+    assert.equal(matting0.ui.generation, false);
+    assert.equal(matting0.ui.outpaint, false);
+    assert.match(matting0.ui.promptPlaceholder, /自动抠图/);
+    assert.match(matting0.ui.promptPlaceholder, /涂抹主体/);
+    assert.deepEqual(matting0.ui.promptPresets, MATTING_PROMPT_PRESETS);
+    assert.deepEqual(
+      matting0.ui.promptPresets.map((preset) => preset.label),
+      ['自动抠图', '保留人物', '保留商品', '保留宠物'],
+    );
+    assert.equal(matting0.defaults.prompt, MATTING_DEFAULT_PROMPT);
+    assert.equal(matting0.defaults.preserveSize, true);
+    assert.equal(matting0.defaults.brushSize, 80);
+    assert.equal(matting0.defaults.steps, 25);
+    assert.equal(matting0.defaults.cfg, 1);
+    assert.equal(matting0.defaults.denoise, 1);
+    assert.equal('seed' in matting0.defaults, false);
+    assert.equal('timeoutMs' in matting0.defaults, false);
+    // maskOutline：红轮廓几何 + 两段提示词（官方背景移除约束 + 透明 PNG 输出约束）
+    assert.deepEqual(matting0.maskOutline, {
+      color: [255, 0, 0],
+      gap: 2,
+      width: 3,
+      widthLarge: 4,
+      largeShortSide: 900,
+      preservePrompt: MATTING_PRESERVE_PROMPT,
+      promptSuffix: MATTING_PROMPT_SUFFIX,
+    });
+    assert.match(matting0.maskOutline.preservePrompt, /outlined in red/i);
+    assert.match(matting0.maskOutline.promptSuffix, /transparent background/);
+
+    // 安装计划：3 个共享基础模型（无 6 步 LoRA）+ 1 个 RGBA 工作流 = 4 项；无自定义节点
+    assert.equal(matting0.install.kind, 'local-comfyui');
+    assert.equal(matting0.install.models.length, 3);
+    assert.deepEqual(
+      matting0.install.models.map((model) => model.id),
+      ['qwen-image-2.1-int8', 'qwen3vl-8b-int8', 'qwen-image-2.1-vae'],
+    );
+    assert.deepEqual(
+      matting0.install.models.map((model) => model.path),
+      [
+        'models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors',
+        'models/text_encoders/qwen3vl_8b_int8_convrot.safetensors',
+        'models/vae/qwen_image_2.1_vae_bf16.safetensors',
+      ],
+    );
+    for (const model of matting0.install.models) {
+      const qwenModel = apiPlugins0[0].install.models.find((item) => item.path === model.path);
+      assert.ok(qwenModel, `Qwen 物体移除应声明共享模型 ${model.path}`);
+      assert.equal(model.sizeBytes, qwenModel.sizeBytes, `e2e 共享模型 ${model.path} 假文件大小应一致`);
+      assert.equal(model.sha256, qwenModel.sha256, `e2e 共享模型 ${model.path} 假文件 SHA 应一致`);
+    }
+    assert.equal(matting0.install.models.some((model) => model.kind === 'lora'), false);
+    assert.equal('customNodes' in matting0.install, false, '抠图不需要自定义节点');
+    const realMattingManifest = JSON.parse(
+      await fs.readFile(path.join(REPO_ROOT, 'plugins', MATTING_PLUGIN_ID, 'plugin.json'), 'utf-8'),
+    );
+    assert.equal(realMattingManifest.install.models.length, 3);
+    assert.equal(realMattingManifest.install.models.some((model) => model.kind === 'lora'), false);
+    assert.equal('customNodes' in realMattingManifest.install, false);
+    assert.equal(
+      realMattingManifest.install.models.reduce((sum, model) => sum + model.sizeBytes, 0),
+      17283091112,
+      '真实 manifest 的 3 个共享基础模型合计 17,283,091,112 B（不含 6 步 LoRA）',
+    );
+    assert.equal(realMattingManifest.install.workflow.id, 'qwen-image-2.1-matting-api');
+    assert.equal(matting0.install.workflow.id, 'qwen-image-2.1-matting-api');
+    assert.equal(matting0.install.workflow.source, 'workflows/qwen-image-2.1-matting.api.json');
+    assert.equal(
+      matting0.install.workflow.target,
+      'user/default/workflows/moguya/qwen-image-2.1-matting.api.json',
+    );
+    assert.equal(matting0.install.methods.length, 2);
+    assert.ok(matting0.install.notes.length >= 4);
+    assert.equal(matting0.installStatus.applicable, true);
+    assert.equal(matting0.installStatus.installed, false);
+    assert.match(matting0.installStatus.error || '', /安装目录/);
+
+    const mattingWorkflow0 = JSON.parse(matting0.workflowTemplate);
+    assert.deepEqual(
+      Object.fromEntries(
+        Object.entries(mattingWorkflow0).map(([id, node]) => [id, node.class_type]),
+      ),
+      {
+        '1': 'UNETLoader',
+        '2': 'CLIPLoader',
+        '3': 'VAELoader',
+        '4': 'QwenImage21Cache',
+        '5': 'LoadImage',
+        '6': 'TextEncodeQwenImage21',
+        '7': 'KSampler',
+        '8': 'VAEDecode',
+        '9': 'SaveImageAdvanced',
+      },
+      '抠图工作流：UNETLoader/CLIPLoader/VAELoader → QwenImage21Cache → TextEncodeQwenImage21(res=0) → KSampler → VAEDecode → SaveImageAdvanced',
+    );
+    assert.equal(Object.keys(mattingWorkflow0).length, 9, '抠图应为 9 节点官方背景移除工作流');
+    assert.equal(mattingWorkflow0['1'].inputs.unet_name, 'qwen_image_2.1_int8_convrot.safetensors');
+    assert.equal(mattingWorkflow0['2'].inputs.clip_name, 'qwen3vl_8b_int8_convrot.safetensors');
+    assert.equal(mattingWorkflow0['2'].inputs.type, 'qwen_image');
+    assert.equal(mattingWorkflow0['3'].inputs.vae_name, 'qwen_image_2.1_vae_bf16.safetensors');
+    assert.equal(mattingWorkflow0['5'].inputs.image, '{{image_name}}');
+    assert.equal(mattingWorkflow0['6'].inputs.prompt, '{{prompt}}');
+    assert.equal(mattingWorkflow0['6'].inputs.negative_prompt, '{{negative_prompt}}');
+    assert.equal(mattingWorkflow0['6'].inputs.resolution, 0);
+    assert.deepEqual(mattingWorkflow0['6'].inputs['images.image_1'], ['5', 0]);
+    assert.equal(mattingWorkflow0['7'].inputs.sampler_name, 'euler');
+    assert.equal(mattingWorkflow0['7'].inputs.scheduler, 'simple');
+    assert.equal(mattingWorkflow0['7'].inputs.steps, '{{steps}}');
+    assert.equal(mattingWorkflow0['7'].inputs.cfg, '{{cfg}}');
+    assert.equal(mattingWorkflow0['7'].inputs.denoise, 1.0);
+    assert.equal(mattingWorkflow0['9'].inputs.filename_prefix, 'moguya_qwen_matting');
+    assert.equal(mattingWorkflow0['9'].inputs.format, 'png');
+    assert.equal(mattingWorkflow0['9'].inputs['format.bit_depth'], '8-bit');
+    assert.equal(mattingWorkflow0['9'].inputs['format.channels'], 'RGBA (4 channels)');
+    assert.equal(mattingWorkflow0['9'].inputs['format.input_color_space'], 'sRGB');
+    assert.equal(matting0.workflowTemplate.includes('{{mask_name}}'), false, '抠图不向 ComfyUI 上传 mask 文件');
+    assert.equal(matting0.workflowTemplate.includes('LoadImageMask'), false);
+    assert.equal(matting0.workflowTemplate.includes('LoraLoader'), false, '抠图不使用 6 步 LoRA');
+    assert.equal(matting0.workflowTemplate.includes('CheckpointLoader'), false);
+    // 与 e2e 改写后的 manifest 保持一致（source 文件大小 / 3 个缩小后模型 + 工作流）
+    assert.equal(
+      matting0.install.workflow.source,
+      mattingManifest.install.workflow.source,
+      'e2e 临时 manifest 的 workflow.source 应与真实插件一致',
+    );
+
     for (const oldId of ['watermark-removal-llm', 'watermark-removal-comfyui', 'watermark-removal-local-comfyui']) {
       assert.equal(apiPlugins0.some((p) => p.id === oldId), false, `旧通用插件 ${oldId} 不应再存在`);
     }
@@ -854,6 +1066,9 @@ async function main() {
     const realrestorerInstallButton = page.locator(
       `[data-testid="plugin-install-${REALRESTORER_PLUGIN_ID}"]`,
     );
+    const mattingInstallButton = page.locator(
+      `[data-testid="plugin-install-${MATTING_PLUGIN_ID}"]`,
+    );
     await qwenInstallButton.waitFor({ timeout: 5000 });
     await sdInstallButton.waitFor({ timeout: 5000 });
     await fluxInstallButton.waitFor({ timeout: 5000 });
@@ -861,6 +1076,7 @@ async function main() {
     await outpaintInstallButton.waitFor({ timeout: 5000 });
     await t2iInstallButton.waitFor({ timeout: 5000 });
     await realrestorerInstallButton.waitFor({ timeout: 5000 });
+    await mattingInstallButton.waitFor({ timeout: 5000 });
     assert.equal((await qwenInstallButton.innerText()).replace(/\s/g, ''), '安装');
     assert.equal((await sdInstallButton.innerText()).replace(/\s/g, ''), '安装');
     assert.equal((await fluxInstallButton.innerText()).replace(/\s/g, ''), '安装');
@@ -868,6 +1084,7 @@ async function main() {
     assert.equal((await outpaintInstallButton.innerText()).replace(/\s/g, ''), '安装');
     assert.equal((await t2iInstallButton.innerText()).replace(/\s/g, ''), '安装');
     assert.equal((await realrestorerInstallButton.innerText()).replace(/\s/g, ''), '安装');
+    assert.equal((await mattingInstallButton.innerText()).replace(/\s/g, ''), '安装');
     // 插件列表每个插件都应显示显存适配徽标（适配 8GB / 显存不足 · 需 ≥24GB / 未知）
     for (const id of ALL_INSTALL_IDS) {
       const badge = page.locator(`[data-testid="plugin-hardware-fit-${id}"]`);
@@ -911,6 +1128,7 @@ async function main() {
       OUTPAINT_PLUGIN_ID,
       T2I_PLUGIN_ID,
       REALRESTORER_PLUGIN_ID,
+      MATTING_PLUGIN_ID,
     ]) {
       assert.equal(
         await page.locator(`[data-testid="plugin-enable-${id}"]`).count(),
@@ -966,13 +1184,13 @@ async function main() {
     await page.locator('[data-testid="plugin-install-go-local"]').click();
     await page.locator('[data-testid="local-comfyui-panel"]').waitFor({ timeout: 10000 });
 
-    // 设置 → 本地 ComfyUI：新增「本地显卡」卡片（GPU 名称 / 总显存与空闲显存 / 驱动 / 检测来源 / 刷新）与 7 插件适配表
+    // 设置 → 本地 ComfyUI：新增「本地显卡」卡片（GPU 名称 / 总显存与空闲显存 / 驱动 / 检测来源 / 刷新）与 8 插件适配表
     const hardwarePanel = page.locator('[data-testid="hardware-panel"]');
     await hardwarePanel.waitFor({ timeout: 15000 });
     await waitUntil(
       async () =>
-        (await page.locator('[data-testid="hardware-panel"] [data-hardware-status]').count()) === 7,
-      { timeout: 15000, label: '本地显卡面板显示 7 个插件的显存适配' },
+        (await page.locator('[data-testid="hardware-panel"] [data-hardware-status]').count()) === 8,
+      { timeout: 15000, label: '本地显卡面板显示 8 个插件的显存适配' },
     );
     const hardwarePanelText = await hardwarePanel.innerText();
     assert.match(hardwarePanelText, /本地显卡/);
@@ -980,7 +1198,7 @@ async function main() {
     assert.match(hardwarePanelText, /驱动/);
     assert.match(hardwarePanelText, /检测来源/);
     assert.match(hardwarePanelText, /估算|指导值/);
-    assert.equal(await page.locator('[data-testid="hardware-plugin-list"] [data-hardware-status]').count(), 7);
+    assert.equal(await page.locator('[data-testid="hardware-plugin-list"] [data-hardware-status]').count(), 8);
     if (hardware0.available) {
       assert.ok(
         hardwarePanelText.includes(hardware0.primary.name),
@@ -1004,6 +1222,16 @@ async function main() {
         assert.equal(await rrRow.getAttribute('data-hardware-status'), hardware0.vramGb + 0.05 < 24 ? 'insufficient' : hardware0.vramGb + 0.05 < 40 ? 'tight' : 'recommended');
         const sdRow = page.locator(`[data-testid="hardware-plugin-${SD_PLUGIN_ID}"]`);
         assert.equal(await sdRow.getAttribute('data-hardware-status'), hardware0.vramGb + 0.05 < 4 ? 'insufficient' : hardware0.vramGb + 0.05 < 6 ? 'tight' : 'recommended');
+        const mattingRow = page.locator(`[data-testid="hardware-plugin-${MATTING_PLUGIN_ID}"]`);
+        assert.equal(
+          await mattingRow.getAttribute('data-hardware-status'),
+          hardware0.vramGb + 0.05 < 12
+            ? 'insufficient'
+            : hardware0.vramGb + 0.05 < 16
+              ? 'tight'
+              : 'recommended',
+          '显卡面板抠图行应按最低 12 GB / 推荐 16 GB 判定',
+        );
       }
     } else {
       assert.match(hardwarePanelText, /未检测到|检测已禁用/);
@@ -1020,8 +1248,8 @@ async function main() {
     await waitUntil(
       async () =>
         (await page.locator('[data-testid="hardware-refresh-button"] .anticon-loading').count()) === 0 &&
-        (await page.locator('[data-testid="hardware-plugin-list"] [data-hardware-status]').count()) === 7,
-      { timeout: 15000, label: '重新检测完成并刷新 7 个插件适配状态' },
+        (await page.locator('[data-testid="hardware-plugin-list"] [data-hardware-status]').count()) === 8,
+      { timeout: 15000, label: '重新检测完成并刷新 8 个插件适配状态' },
     );
     // 滚动到「本地显卡」卡片并移开鼠标（避免刷新按钮 Tooltip 遮挡截图）
     await hardwarePanel.scrollIntoViewIfNeeded();
@@ -2801,7 +3029,9 @@ async function main() {
         const doc = await apiJson(web.url, `/api/image-projects/${list[0].id}/doc`);
         if (!doc.ok || doc.docWidth !== 1024 || doc.docHeight !== 720 || doc.objects.length !== 3) return null;
         const newLayer = doc.objects.find((o) => o.width === 1024 && o.height === 576);
-        return newLayer && newLayer.x === 0 && newLayer.y === 72 ? { doc, newLayer } : null;
+        return newLayer && newLayer.x === 0 && newLayer.y === 72
+          ? { doc, newLayer, projectId: list[0].id }
+          : null;
       },
       { timeout: 15000, label: '提示词画图结果保存为 1024×576 新图层，画布扩展为 1024×720' },
     );
@@ -2991,11 +3221,389 @@ async function main() {
       'RealRestorer 确认框只验证显存确认与取消流程，不应下载任何模型/Processor 文件',
     );
 
+    // ===================== 15c. 抠图 Qwen-Image（order 8）：安装工作流 → 自动抠图 / 涂抹主体 → RGBA 透明 PNG =====================
+    await page.locator('[aria-label="返回项目列表"]').click();
+    await page.locator('[data-testid="project-open-image-button"]').waitFor({ timeout: 15000 });
+    await page.waitForTimeout(500);
+    await openImageProject();
+    await selectImageLayer();
+
+    // 图片图层卡片：具体插件名 + 4 个 tags
+    const mattingEntry = page.locator(`[data-testid="image-plugin-${MATTING_PLUGIN_ID}"]`);
+    await mattingEntry.waitFor({ timeout: 15000 });
+    const mattingEntryText = await mattingEntry.innerText();
+    assert.match(mattingEntryText, /抠图 Qwen-Image/);
+    for (const tag of MATTING_TAGS) {
+      assert.ok(mattingEntryText.includes(tag), `抠图图片图层卡片应显示 tag：${tag}`);
+    }
+    await mattingEntry.click();
+    const mattingSidebar = page.locator('[data-testid="plugin-sidebar"]');
+    await mattingSidebar.waitFor({ timeout: 15000 });
+
+    // 3 个共享 Qwen 模型已随物体移除安装；抠图只缺 1 个工作流 → 安装门槛拦截 + 画布底部调整条（遮罩可选）
+    await page.locator('[data-testid="plugin-adjust-toolbar"]').waitFor({ timeout: 15000 });
+    await page.locator('[data-testid="plugin-sidebar-install-gate"]').waitFor({ timeout: 15000 });
+    const mattingGateText = await mattingSidebar.innerText();
+    assert.match(mattingGateText, /抠图 Qwen-Image/);
+    assert.match(mattingGateText, /缺少 1 项/);
+    assert.equal(
+      await page.locator('[data-testid="plugin-adjust-run"]').isDisabled(),
+      true,
+      '抠图未安装完整时开始处理应禁用',
+    );
+    const mattingInstallCheck = page.locator('[data-testid="plugin-adjust-install-check"]');
+    await mattingInstallCheck.waitFor({ timeout: 8000 });
+    await shot('36e-matting-install-gate.png');
+
+    // 安装弹窗：抠图只缺 1 个工作流（3 个共享模型复用现有文件）；8 GB 机器必须勾选显存确认后才能下载
+    await mattingInstallCheck.click();
+    const mattingInstallDialog = page.locator('[data-testid="plugin-install-dialog"]');
+    await mattingInstallDialog.waitFor({ timeout: 10000 });
+    await page.locator('[data-testid="plugin-install-start-button"]').waitFor({ timeout: 15000 });
+    await assertInstallStartButtonInFooter(mattingInstallDialog);
+    const mattingDialogText = await mattingInstallDialog.innerText();
+    assert.match(mattingDialogText, /抠图 Qwen-Image/);
+    assert.match(mattingDialogText, /缺少\s*1\s*项/);
+    assert.match(mattingDialogText, /RGBA/);
+    assert.match(mattingDialogText, /工作流/);
+    assert.doesNotMatch(mattingDialogText, /缺少\s*4\s*项/, '共享 Qwen 模型已安装，抠图只应补工作流');
+    await page.waitForTimeout(350);
+    await shot('36f-matting-install-dialog.png');
+    await page.locator('[data-testid="plugin-install-start-button"]').click();
+    await page.locator('[data-testid="plugin-install-confirm"]').waitFor({ timeout: 8000 });
+    const mattingAckPresent = await ackInstallHardwareWarningIfPresent();
+    if (qwenNeedsAck) {
+      assert.equal(
+        mattingAckPresent,
+        true,
+        '抠图（INT8，最低 12 GB）在 8 GB 机器上应要求勾选显存确认后才能安装',
+      );
+    }
+    await page.locator('[data-testid="plugin-install-confirm-start"]:visible').last().click();
+    await waitUntil(
+      async () => {
+        const list = await apiJson(web.url, '/api/plugins');
+        return list.find((p) => p.id === MATTING_PLUGIN_ID)?.installStatus?.installed === true;
+      },
+      { timeout: 30000, label: '抠图插件安装完成' },
+    );
+    await page.locator('[data-testid="plugin-install-success"]').waitFor({ timeout: 15000 });
+    await shot('36g-matting-install-success.png');
+    await page.locator('[data-testid="plugin-install-dialog-close"]').click();
+    await mattingInstallDialog.waitFor({ state: 'hidden', timeout: 10000 });
+    await waitUntil(
+      async () => (await page.locator('[data-testid="plugin-sidebar-install-gate"]').count()) === 0,
+      { timeout: 10000, label: '抠图安装完成后侧栏安装入口消失' },
+    );
+    await waitUntil(
+      async () => !(await page.locator('[data-testid="plugin-adjust-run"]').isDisabled()),
+      { timeout: 10000, label: '抠图安装完成后开始处理恢复可用' },
+    );
+
+    // 安装结果：4 项（3 共享模型 + 1 工作流）已完整；工作流真实写入 user/default/workflows/moguya/
+    const mattingInstalled = (await apiJson(web.url, '/api/plugins')).find(
+      (p) => p.id === MATTING_PLUGIN_ID,
+    );
+    assert.equal(mattingInstalled.installStatus.installed, true);
+    assert.equal(mattingInstalled.installStatus.missing.length, 0);
+    assert.equal(mattingInstalled.installStatus.items.length, 4);
+    assert.equal(mattingInstalled.installStatus.missingBytes, 0);
+    const mattingInstalledWorkflow = path.join(
+      installDir,
+      'user',
+      'default',
+      'workflows',
+      'moguya',
+      'qwen-image-2.1-matting.api.json',
+    );
+    assert.equal(
+      await fs.readFile(mattingInstalledWorkflow, 'utf-8'),
+      await fs.readFile(
+        path.join(REPO_ROOT, 'plugins', MATTING_PLUGIN_ID, 'workflows', 'qwen-image-2.1-matting.api.json'),
+        'utf-8',
+      ),
+      '抠图 RGBA 工作流应逐字节复制到 ComfyUI 用户工作流目录',
+    );
+
+    // 调整模式：遮罩可选 → 显示笔刷大小 / 清除遮罩 / 遮罩可选 tag；官方默认提示词 + 4 个快捷任务
+    await page.locator('[data-testid="plugin-adjust-toolbar"]').waitFor({ timeout: 15000 });
+    const mattingToolbar = page.locator('[data-testid="plugin-adjust-toolbar"]');
+    const mattingToolbarReadyText = await mattingToolbar.innerText();
+    assert.match(mattingToolbarReadyText, /遮罩可选/);
+    assert.match(mattingToolbarReadyText, /笔刷大小/, '抠图应显示笔刷大小控制');
+    assert.match(mattingToolbarReadyText, /80px/, '抠图默认笔刷大小应为 manifest 的 80px');
+    assert.match(mattingToolbarReadyText, /清除遮罩/, '抠图应显示清除遮罩按钮');
+    // AntD Slider 不透传 data-testid，按渲染出的 .ant-slider 断言笔刷滑块存在
+    assert.equal(await mattingToolbar.locator('.ant-slider').count(), 1, '抠图应显示笔刷大小滑块');
+    const mattingSidebarText = await mattingSidebar.innerText();
+    assert.match(mattingSidebarText, /抠图 Qwen-Image/);
+    assert.match(mattingSidebarText, /抠图/);
+    assert.doesNotMatch(mattingSidebarText, /高级参数|Checkpoint|Denoise/, '抠图无高级参数');
+    assert.equal(await page.locator('[data-testid="plugin-sidebar-checkpoint"]').count(), 0);
+    const mattingPrompt = page.locator('[data-testid="plugin-sidebar-prompt"]');
+    assert.equal(
+      await mattingPrompt.inputValue(),
+      MATTING_DEFAULT_PROMPT,
+      '抠图应带出官方背景移除默认提示词',
+    );
+    assert.equal(await page.locator('[data-testid="plugin-sidebar-presets"]').count(), 1, '应显示快捷任务区');
+    for (const preset of MATTING_PROMPT_PRESETS) {
+      const presetButton = page.locator(`[data-testid="plugin-sidebar-preset-${preset.label}"]`);
+      await presetButton.waitFor({ timeout: 5000 });
+      assert.equal((await presetButton.innerText()).replace(/\s+/g, ''), preset.label);
+    }
+    await page.locator('[data-testid="plugin-sidebar-preset-保留人物"]').click();
+    await waitUntil(
+      async () => (await mattingPrompt.inputValue()) === MATTING_PROMPT_PRESETS[1].prompt,
+      { timeout: 5000, label: '抠图快捷任务「保留人物」回填提示词' },
+    );
+    await page.locator('[data-testid="plugin-sidebar-preset-自动抠图"]').click();
+    await waitUntil(
+      async () => (await mattingPrompt.inputValue()) === MATTING_DEFAULT_PROMPT,
+      { timeout: 5000, label: '抠图快捷任务「自动抠图」回填官方提示词' },
+    );
+    await shot('36h-matting-sidebar-brush.png');
+
+    // ---- 自动抠图（无遮罩）：mock ComfyUI 返回 RGBA 透明 PNG（420×320，右侧 25% 透明） ----
+    comfyMock.setOutputImage(
+      await makeTransparentImageBuffer({ width: 420, height: 320, color: '#e04466', transparentFrom: 0.75 }),
+    );
+    const mattingAutoCallsBefore = comfyMock.state.promptCalls.length;
+    const mattingAutoUploadsBefore = comfyMock.state.uploads.length;
+    await page.locator('[data-testid="plugin-adjust-run"]').click();
+    await page.locator('[data-testid="plugin-result-preview"]').waitFor({ timeout: 60000 });
+    assert.equal(comfyMock.state.promptCalls.length, mattingAutoCallsBefore + 1);
+    assert.equal(
+      comfyMock.state.uploads.length,
+      mattingAutoUploadsBefore + 1,
+      '自动抠图只上传 1 张原图（无 mask 文件）',
+    );
+    const mattingAutoCall = comfyMock.state.promptCalls[mattingAutoCallsBefore].workflow;
+    const mattingAutoUpload = comfyMock.state.uploads[mattingAutoUploadsBefore];
+    assert.equal(Object.keys(mattingAutoCall).length, 9, '抠图应为 9 节点官方背景移除工作流');
+    assert.equal(mattingAutoCall['1'].class_type, 'UNETLoader');
+    assert.equal(mattingAutoCall['1'].inputs.unet_name, 'qwen_image_2.1_int8_convrot.safetensors');
+    assert.equal(mattingAutoCall['2'].class_type, 'CLIPLoader');
+    assert.equal(mattingAutoCall['2'].inputs.clip_name, 'qwen3vl_8b_int8_convrot.safetensors');
+    assert.equal(mattingAutoCall['2'].inputs.type, 'qwen_image');
+    assert.equal(mattingAutoCall['3'].class_type, 'VAELoader');
+    assert.equal(mattingAutoCall['3'].inputs.vae_name, 'qwen_image_2.1_vae_bf16.safetensors');
+    assert.equal(mattingAutoCall['4'].class_type, 'QwenImage21Cache');
+    assert.deepEqual(mattingAutoCall['4'].inputs.model, ['1', 0]);
+    assert.equal(mattingAutoCall['5'].class_type, 'LoadImage');
+    assert.equal(mattingAutoCall['5'].inputs.image, mattingAutoUpload.filename);
+    assert.equal(mattingAutoCall['6'].class_type, 'TextEncodeQwenImage21');
+    assert.equal(
+      mattingAutoCall['6'].inputs.prompt,
+      MATTING_DEFAULT_PROMPT,
+      '自动抠图应原样送入官方提示词',
+    );
+    assert.equal(mattingAutoCall['6'].inputs.prompt.includes('outlined in red'), false);
+    assert.equal(mattingAutoCall['6'].inputs.prompt.includes(MATTING_PRESERVE_PROMPT), false);
+    assert.equal(mattingAutoCall['6'].inputs.prompt.includes(MATTING_PROMPT_SUFFIX), false);
+    assert.equal(mattingAutoCall['6'].inputs.resolution, 0);
+    assert.deepEqual(mattingAutoCall['6'].inputs['images.image_1'], ['5', 0]);
+    assert.deepEqual(mattingAutoCall['6'].inputs.vae, ['3', 0]);
+    assert.equal(mattingAutoCall['7'].class_type, 'KSampler');
+    assert.equal(mattingAutoCall['7'].inputs.sampler_name, 'euler');
+    assert.equal(mattingAutoCall['7'].inputs.scheduler, 'simple');
+    assert.equal(mattingAutoCall['7'].inputs.steps, 25, '默认 25 步（非 6 步蒸馏）');
+    assert.equal(mattingAutoCall['7'].inputs.cfg, 1);
+    assert.equal(mattingAutoCall['7'].inputs.denoise, 1);
+    assert.equal(mattingAutoCall['7'].inputs.seed, 42, '默认 seed 42');
+    assert.equal(mattingAutoCall['8'].class_type, 'VAEDecode');
+    assert.deepEqual(mattingAutoCall['8'].inputs.samples, ['7', 0]);
+    assert.equal(mattingAutoCall['9'].class_type, 'SaveImageAdvanced');
+    assert.equal(mattingAutoCall['9'].inputs.filename_prefix, 'moguya_qwen_matting');
+    assert.equal(mattingAutoCall['9'].inputs.format, 'png');
+    assert.equal(mattingAutoCall['9'].inputs['format.bit_depth'], '8-bit');
+    assert.equal(mattingAutoCall['9'].inputs['format.channels'], 'RGBA (4 channels)');
+    assert.equal(mattingAutoCall['9'].inputs['format.input_color_space'], 'sRGB');
+    assert.equal(JSON.stringify(mattingAutoCall).includes('mask_name'), false);
+    assert.equal(
+      Object.values(mattingAutoCall).some((n) => /LoraLoader|ManualSigmas/.test(String(n.class_type))),
+      false,
+      '抠图不使用 6 步 LoRA / 蒸馏采样器',
+    );
+    assert.equal(mattingAutoUpload.field, 'image');
+    assert.equal(String(mattingAutoUpload.filename).includes('mask'), false);
+    assert.equal(
+      comfyMock.state.uploads.slice(mattingAutoUploadsBefore).some((file) => file.field === 'mask'),
+      false,
+      '自动抠图不应上传 mask 文件',
+    );
+    assert.equal(
+      await countRedPixels(mattingAutoUpload.buffer),
+      0,
+      '自动抠图上传原图不应有红轮廓',
+    );
+    await shot('36i-matting-auto-result.png');
+
+    // 应用自动抠图结果：保存文档中的图片应为 RGBA、仍含透明像素，且 preserveSize 回贴 800×600
+    await page.locator('[data-testid="plugin-adjust-apply"]').click();
+    await page.locator('[data-testid="plugin-sidebar"]').waitFor({ state: 'hidden', timeout: 10000 });
+    await page.getByText('已应用处理结果').waitFor({ timeout: 8000 });
+    const mattingAutoSaved = await waitForSavedRgbaImage('自动抠图 RGBA 结果写入保存文档');
+    assert.equal(mattingAutoSaved.meta.format, 'png');
+    assert.equal(mattingAutoSaved.meta.hasAlpha, true, '自动抠图保存结果应保留 alpha');
+    assert.equal(mattingAutoSaved.meta.channels, 4);
+    assert.deepEqual(
+      { w: mattingAutoSaved.meta.width, h: mattingAutoSaved.meta.height },
+      { w: SAMPLE_W, h: SAMPLE_H },
+      'preserveSize：420×320 的 RGBA 输出应缩回原图 800×600',
+    );
+    const mattingAutoAlphaAt = (x, y) => {
+      const rgba = mattingAutoSaved.rgba;
+      return rgba.data[(y * rgba.info.width + x) * 4 + 3];
+    };
+    assert.equal(mattingAutoAlphaAt(20, 300), 255, '自动抠图结果左侧不透明区域 alpha 应为 255');
+    assert.equal(mattingAutoAlphaAt(790, 300), 0, '自动抠图结果右侧透明区域 alpha 应为 0');
+    await shot('36j-matting-auto-applied.png');
+    await waitToastsGone(page);
+
+    // ---- 涂抹主体（paint-guided）：新项目 → 涂抹 → 宿主红轮廓 + outlined in red 约束 → 仍输出透明 RGBA ----
+    await page.locator('[aria-label="返回项目列表"]').click();
+    await page.locator('[data-testid="project-open-image-button"]').waitFor({ timeout: 15000 });
+    await page.waitForTimeout(500);
+    await openImageProject();
+    await enterImagePlugin(MATTING_PLUGIN_ID);
+    await page.locator('[data-testid="plugin-adjust-toolbar"]').waitFor({ timeout: 15000 });
+    const mattingOverlay = page.locator('[data-testid="plugin-mask-overlay"]');
+    await mattingOverlay.waitFor({ timeout: 15000 });
+    await page.waitForTimeout(500);
+    const mattingOverlayBox = await mattingOverlay.boundingBox();
+    assert.ok(
+      mattingOverlayBox && mattingOverlayBox.width > 100 && mattingOverlayBox.height > 100,
+      '抠图遮罩 overlay 应可见且有尺寸',
+    );
+    await page.mouse.move(
+      mattingOverlayBox.x + mattingOverlayBox.width * 0.3,
+      mattingOverlayBox.y + mattingOverlayBox.height * 0.45,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      mattingOverlayBox.x + mattingOverlayBox.width * 0.7,
+      mattingOverlayBox.y + mattingOverlayBox.height * 0.5,
+      { steps: 12 },
+    );
+    await page.mouse.move(
+      mattingOverlayBox.x + mattingOverlayBox.width * 0.7,
+      mattingOverlayBox.y + mattingOverlayBox.height * 0.56,
+      { steps: 4 },
+    );
+    await page.mouse.up();
+    await page.waitForTimeout(350);
+    const mattingMaskTag = page.locator('[data-testid="plugin-adjust-mask-tag"]');
+    await mattingMaskTag.waitFor({ timeout: 5000 });
+    assert.equal((await mattingMaskTag.innerText()).trim(), '已涂抹遮罩');
+    const mattingToolbarMasked = await page.locator('[data-testid="plugin-adjust-toolbar"]').innerText();
+    assert.ok(
+      mattingToolbarMasked.indexOf('遮罩可选') < mattingToolbarMasked.indexOf('已涂抹遮罩'),
+      '「已涂抹遮罩」应显示在「遮罩可选」之后',
+    );
+    await shot('36k-matting-masked.png');
+
+    const mattingPaintCallsBefore = comfyMock.state.promptCalls.length;
+    const mattingPaintUploadsBefore = comfyMock.state.uploads.length;
+    await page.locator('[data-testid="plugin-adjust-run"]').click();
+    await page.locator('[data-testid="plugin-result-preview"]').waitFor({ timeout: 60000 });
+    assert.equal(comfyMock.state.promptCalls.length, mattingPaintCallsBefore + 1);
+    assert.equal(
+      comfyMock.state.uploads.length,
+      mattingPaintUploadsBefore + 1,
+      '涂抹主体运行仍只上传 1 张（红轮廓已画进图片），不单独上传 mask',
+    );
+    const mattingPaintCall = comfyMock.state.promptCalls[mattingPaintCallsBefore].workflow;
+    const mattingPaintUpload = comfyMock.state.uploads[mattingPaintUploadsBefore];
+    assert.equal(Object.keys(mattingPaintCall).length, 9);
+    assert.equal(mattingPaintUpload.field, 'image');
+    assert.equal(String(mattingPaintUpload.filename).includes('mask'), false);
+    assert.equal(
+      comfyMock.state.uploads.slice(mattingPaintUploadsBefore).some((file) => file.field === 'mask'),
+      false,
+      '宿主已把遮罩消费为图片上的红轮廓，不应上传 mask 文件',
+    );
+    const mattingPaintPrompt = mattingPaintCall['6'].inputs.prompt;
+    assert.ok(mattingPaintPrompt.startsWith(MATTING_DEFAULT_PROMPT), '遮罩运行应保留官方提示词');
+    assert.ok(mattingPaintPrompt.endsWith(MATTING_PROMPT_SUFFIX), '遮罩运行应以透明背景约束结尾');
+    assert.equal(
+      mattingPaintPrompt.split(MATTING_PROMPT_SUFFIX).length - 1,
+      1,
+      'promptSuffix 只应出现一次',
+    );
+    assert.ok(mattingPaintPrompt.includes(MATTING_PRESERVE_PROMPT), '应追加只保留红框内主体的约束');
+    assert.ok(
+      mattingPaintPrompt.indexOf(MATTING_PRESERVE_PROMPT) <
+        mattingPaintPrompt.indexOf(MATTING_PROMPT_SUFFIX),
+      'preservePrompt 应在 promptSuffix 之前',
+    );
+    assert.match(mattingPaintPrompt, /outlined in red/i);
+    assert.equal(
+      mattingPaintPrompt,
+      `${MATTING_DEFAULT_PROMPT} ${MATTING_PRESERVE_PROMPT} ${MATTING_PROMPT_SUFFIX}`,
+      '涂抹主体提示词应为「默认指令 + preservePrompt + promptSuffix」',
+    );
+    assert.equal(mattingPaintCall['5'].inputs.image, mattingPaintUpload.filename);
+    assert.equal(JSON.stringify(mattingPaintCall).includes('mask_name'), false);
+    assert.equal(JSON.stringify(mattingPaintCall).includes('LoadImageMask'), false);
+    assert.equal(mattingPaintCall['9'].inputs['format.channels'], 'RGBA (4 channels)');
+    const mattingPaintRedCount = await countRedPixels(mattingPaintUpload.buffer);
+    assert.ok(
+      mattingPaintRedCount > 50,
+      `涂抹主体后上传的图片应包含宿主绘制的纯红轮廓（实际纯红像素 ${mattingPaintRedCount}）`,
+    );
+    // 遮罩内部（左上角远离笔画处）保持原图颜色 #335577
+    const mattingPaintRgba = await sharp(mattingPaintUpload.buffer)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const mtPaintPixelAt = (x, y) => {
+      const p = (y * mattingPaintRgba.info.width + x) * 4;
+      return [
+        mattingPaintRgba.data[p],
+        mattingPaintRgba.data[p + 1],
+        mattingPaintRgba.data[p + 2],
+        mattingPaintRgba.data[p + 3],
+      ];
+    };
+    assert.deepEqual(mtPaintPixelAt(4, 4), [51, 85, 119, 255], '轮廓外/遮罩外区域应保持原图颜色');
+    assert.ok(
+      mattingPaintRgba.info.channels >= 3,
+      '带红轮廓的上传图片应至少为 RGB/RGBA PNG',
+    );
+    await shot('36l-matting-paint-result.png');
+
+    // 应用涂抹主体结果：保存后仍为带透明像素的 RGBA PNG，尺寸回贴 800×600
+    await page.locator('[data-testid="plugin-adjust-apply"]').click();
+    await page.locator('[data-testid="plugin-sidebar"]').waitFor({ state: 'hidden', timeout: 10000 });
+    await page.getByText('已应用处理结果').waitFor({ timeout: 8000 });
+    const mattingPaintSaved = await waitForSavedRgbaImage('涂抹主体 RGBA 结果写入保存文档');
+    assert.equal(mattingPaintSaved.meta.hasAlpha, true, '涂抹主体保存结果应保留 alpha');
+    assert.equal(mattingPaintSaved.meta.channels, 4);
+    assert.deepEqual(
+      { w: mattingPaintSaved.meta.width, h: mattingPaintSaved.meta.height },
+      { w: SAMPLE_W, h: SAMPLE_H },
+      'preserveSize：涂抹主体结果仍应回贴原图 800×600',
+    );
+    const mattingPaintAlphaAt = (x, y) => {
+      const rgba = mattingPaintSaved.rgba;
+      return rgba.data[(y * rgba.info.width + x) * 4 + 3];
+    };
+    assert.equal(mattingPaintAlphaAt(20, 300), 255, '涂抹主体结果左侧不透明区域 alpha 应为 255');
+    assert.equal(mattingPaintAlphaAt(790, 300), 0, '涂抹主体结果右侧透明区域 alpha 应为 0');
+    await shot('36m-matting-paint-applied.png');
+    await waitToastsGone(page);
+    // 恢复 mock ComfyUI 的默认输出（后续封面检查不再依赖）
+    comfyMock.setOutputImage(await makeImageBuffer({ width: 420, height: 320, color: COMFY_COLOR }));
+
     // ===================== 16. 项目列表封面随最新画布更新（缩略图 640；T2I 后 1024×720 → 640×450） =====================
+    // 按 T2I 项目 id 定位封面（其后抠图 Qwen-Image 段落会再创建更新的项目，不能假设 list[0] 仍是 T2I 项目）
+    assert.ok(genSaved.projectId, '应记录提示词画图所在项目 id');
     await waitUntil(
       async () => {
         const list = await apiJson(web.url, '/api/image-projects');
-        if (!list.length || !list[0].cover_url || list[0].cover_url === coverBeforeGenUrl) return false;
+        const project = list.find((p) => p.id === genSaved.projectId);
+        if (!project || !project.cover_url || project.cover_url === coverBeforeGenUrl) return false;
         return true;
       },
       { timeout: 12000, label: '提示词画图后封面 URL 更新' },
@@ -3006,7 +3614,8 @@ async function main() {
     await page.waitForTimeout(800);
     const finalList = await apiJson(web.url, '/api/image-projects');
     assert.ok(finalList.length >= 4, '应有多个项目记录');
-    const finalProject = finalList.find((p) => p.id === genSaved.doc.id || p.id === genSaved.doc.projectId) ?? finalList[0];
+    const finalProject = finalList.find((p) => p.id === genSaved.projectId);
+    assert.ok(finalProject, '应能在项目列表中找到提示词画图项目');
     assert.ok(finalProject.cover_url, '最终项目应有封面');
     const coverAfterGen = await coverCenterPixel(finalProject.cover_url);
     assert.deepEqual({ w: coverAfterGen.width, h: coverAfterGen.height }, { w: 640, h: 450 }, '封面最长边 640，随画布变为 640×450');
@@ -3028,7 +3637,7 @@ async function main() {
     assert.deepEqual(consoleErrors, [], `控制台出现 error：${consoleErrors.join('; ')}`);
 
     console.log('E2E PASS');
-    console.log('  ✓ 七个具体定向插件（物体移除 Qwen-Image / 局部重绘 SD 1.5 / 局部重绘 FLUX.1 / 提示词修图 Qwen-Image / 扩图 Qwen-Image / 文生图 Qwen-Image / 真实照片修复 RealRestorer）；首页插件下拉完全隐藏、新建项目后紧跟「打开图片」');
+    console.log('  ✓ 八个具体定向插件（物体移除 Qwen-Image / 局部重绘 SD 1.5 / 局部重绘 FLUX.1 / 提示词修图 Qwen-Image / 扩图 Qwen-Image / 文生图 Qwen-Image / 真实照片修复 RealRestorer / 抠图 Qwen-Image）；首页插件下拉完全隐藏、新建项目后紧跟「打开图片」');
     console.log('  ✓ 安装流程：未填安装目录引导 → 本地配置 → 缺 6 项 → 确认下载 → 校验/复制 → 安装完整/已就绪');
     console.log('  ✓ 安装目录即时检查：非 ComfyUI 目录显示无效原因 → 带 models/+main.py 的目录显示绿色勾；Web 模式无浏览目录按钮');
     console.log('  ✓ 无遮罩：17 节点 6 步工作流，默认提示词无后缀、无红色轮廓、不传 mask');
@@ -3047,8 +3656,9 @@ async function main() {
     console.log('  ✓ 缩放与居中：鼠标滚轮、触控板双指 pinch（ctrl+wheel）均缩放画布；segment 后独立居中 fit 按钮（FullscreenExitOutlined），已居中 fit 时隐藏；原始图片/文件菜单按钮隐藏、代码留底；删除「暂无漫剧项目」保存到素材按钮及相关代码');
     console.log('  ✓ 提示词画图：未选图片/选图片都在「插件」列表显示入口卡片（不直接展开）→ 点击卡片在右侧栏进入细节（安装门槛/1K/2K/3K + 7 比例/等于画布）→ 14 节点 T2I（EmptyLatentImage 1024×576、1×1 占位图）→ 新图层 → 退出细节回列表');
     console.log('  ✓ 真实照片修复 RealRestorer：卡片 4 tags（去模糊/去反光/老照片修复/降噪）→ 右侧栏 promptPlaceholder + 4 个快捷任务按钮点击回填 textarea → 无画布底部调整条（开始处理在右侧栏）→ 安装弹窗缺 30 项（20 模型 + 9 自定义节点文件 + 1 工作流，节点 URL 全走本地 mock，无外部请求）');
-    console.log('  ✓ 本地显卡：首页/项目列表不显示显卡状态条（用户要求移除）→ 设置「本地显卡」面板（名称/总显存/空闲显存/驱动/来源/刷新 + 7 插件量化与显存适配表）→ 插件列表显存适配徽标 + 详情量化/最低/推荐/适配信息 → 安装面板顶部提示');
-    console.log('  ✓ 安装前显存确认：8 GB 机器上 Qwen 系列/FLUX/RealRestorer 确认框显示显存不足警告与必选勾选框，未勾选「确认下载并安装」禁用，勾选后放行；SD 1.5（推荐 6 GB）匹配、无需勾选；RealRestorer 仅验证不下载并截图 36c-realrestorer-hardware-warning.png');
+    console.log('  ✓ 抠图 Qwen-Image：卡片 4 tags（抠图/透明背景/主体提取/Qwen-Image 2.1）→ 3 个共享模型复用、安装弹窗只缺 1 个 RGBA 工作流（8 GB 勾选显存确认）→ 安装完成 items=4、工作流落盘 → 笔刷/清除遮罩（遮罩可选）+ 4 个快捷任务（自动抠图/保留人物/保留商品/保留宠物）→ 自动抠图：官方提示词原样、上传原图无红轮廓、9 节点（TextEncodeQwenImage21 resolution=0 → KSampler 25 步 → SaveImageAdvanced RGBA）→ 保存结果仍带 alpha/透明像素且 800×600 → 涂抹主体：宿主纯红轮廓 + outlined in red 两段约束、不上传 mask、仍输出透明 RGBA');
+    console.log('  ✓ 本地显卡：首页/项目列表不显示显卡状态条（用户要求移除）→ 设置「本地显卡」面板（名称/总显存/空闲显存/驱动/来源/刷新 + 8 插件量化与显存适配表）→ 插件列表显存适配徽标 + 详情量化/最低/推荐/适配信息 → 安装面板顶部提示');
+    console.log('  ✓ 安装前显存确认：8 GB 机器上 Qwen 系列（含抠图）/FLUX/RealRestorer 确认框显示显存不足警告与必选勾选框，未勾选「确认下载并安装」禁用，勾选后放行；SD 1.5（推荐 6 GB）匹配、无需勾选；RealRestorer 仅验证不下载并截图 36c-realrestorer-hardware-warning.png；抠图按 12/16 GB 校验后实际安装工作流');
     console.log('  ✓ 项目列表封面：图片创建时即有封面；Qwen/扩图/画图自动保存后封面自动更新（640 长边缩略图、最新画布内容、URL 版本更新、卡片显示最新图）');
     console.log(`  ✓ 截图：${path.relative(REPO_ROOT, SCREENSHOT_DIR)}/`);
   } catch (e) {

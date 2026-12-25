@@ -2,7 +2,7 @@
 
 `plugins/` 中每个子目录是一个图像插件。宿主（`server/pluginHost.mjs`）在启动/请求时扫描目录；Electron 与本地 Web 模式共用这一运行时。目录名以 `_` 或 `.` 开头的会被忽略（可用于共享代码）。
 
-当前内置 **7 个定向插件**：
+当前内置 **8 个定向插件**：
 
 | 目录 / id | 名称 | type（固定） | tag | 说明 |
 | --- | --- | --- | --- | --- |
@@ -13,6 +13,7 @@
 | `qwen-image-2.1-outpaint` | 扩图 Qwen-Image | `local-comfyui`（本地 ComfyUI） | 扩图、外扩 | Pruna Outpaint 6 步 LoRA + 6 步蒸馏；17 节点；`ui.outpaint: true` 进入画布扩图模式（橙色扩图框可拖拽/缩放/移到画布外，隐藏普通选择框；右侧栏配置/扩图到画布/向外扩 20%）；新增 1 LoRA + 工作流 |
 | `qwen-image-2.1-text-to-image` | 文生图 Qwen-Image | `local-comfyui`（本地 ComfyUI） | 文生图 | 纯文生图，14 节点；`ui.generation: true` 显示为「插件」列表入口卡片（未选图片/选图片都有），点击在右侧栏进入细节（1K/2K/3K、比例/等于画布）；`imageLayerTool:false`；复用 Qwen 基础 4 模型 + 工作流 |
 | `realrestorer` | 真实照片修复 RealRestorer | `local-comfyui`（本地 ComfyUI） | 去模糊、去反光、老照片修复、降噪 | 基于 [RealRestorer/RealRestorer](https://huggingface.co/RealRestorer/RealRestorer) 12B 写实照片修复模型 + 社区 [ComfyUI-RealRestorer](https://github.com/yfyang007/ComfyUI-RealRestorer) 自定义节点；4 节点、28 步、无需遮罩；右侧栏 4 个快捷任务（`ui.promptPresets`）；安装 20 个模型/Processor 文件 + 9 个节点文件 + 工作流（约 38.9 GiB） |
+| `qwen-image-2.1-matting` | 抠图 Qwen-Image | `local-comfyui`（本地 ComfyUI） | 抠图、透明背景、主体提取、Qwen-Image 2.1 | Qwen-Image 2.1 原生 RGBA 透明通道；9 节点官方背景移除路径（25 步、无 6 步 LoRA）；不涂抹＝自动移除背景，涂抹主体＝红轮廓限定只保留主体；`maskOutline` + `maskRequiredFor: []`；复用 3 个 Qwen 共享模型 + 工作流（4 项）；结果保留 alpha |
 
 > 插件是具体模型/工作流工具；`去水印` 是它的 tag。不要再创建「去水印 · 大模型 API / 去水印 · ComfyUI / 去水印 · 本地 ComfyUI」这类同一功能的类型变体，界面也不按 capability 归组下拉。
 
@@ -251,6 +252,20 @@ HTTP API（`server/httpApi.mjs`）与 Electron IPC 共用以上函数：
   - `install.methods` 提供自动安装与手动安装；`install.notes` 说明许可、自定义节点、显存（full_gpu ~34 GB / offload ~24 GB / sequential_offload 24 GB 级）、超时、遮罩与下载源。
 - `index.mjs`：校验 provider/workflow/prompt → `provider.runWorkflow({ image, mask: null, workflowTemplate, prompt, negativePrompt: '', seed, steps, cfg, denoise, timeoutMs: options.timeoutMs ?? 30min })` → 返回 `{image, providerMeta:{variant:'realrestorer-28step', modelRepo:'RealRestorer/RealRestorer', comfyNodePack:'yfyang007/ComfyUI-RealRestorer', taskPreset:'Custom', taskLabel?}}`。不转发 mask、不画红轮廓、不追加后缀。
 - RealRestorer 不内置提示词增强/多参考图/批量；一次修复一张图片图层，结果按原图尺寸回贴。24 GB 卡首次运行可能较慢；`auto` 自动选择 offload 策略。
+
+## 第八个内置插件：抠图 Qwen-Image
+
+`qwen-image-2.1-matting`（order 8，capability `matting`，capabilityLabel `抠图`，tags `["抠图","透明背景","主体提取","Qwen-Image 2.1"]`）：
+
+- 面向**透明背景抠图**：Qwen-Image 2.1 原生 4 通道 VAE 直接解码出 RGBA，输出带真实 alpha 的透明 PNG；无需额外 BiRefNet / RMBG / SAM 分割模型。`ui.imageLayerTool: true`、`ui.projectEntry: true`、`ui.hideAdvancedParams: true`；`maskRequiredFor: []` 且声明 `maskOutline`（红色轮廓、gap 2、宽 3/4、短边 >900 用宽 4）。
+- **自动抠图**：不涂抹遮罩直接运行；提示词默认官方 `Remove the background, and output a PNG image`；`TextEncodeQwenImage21` 读取原图（`resolution=0`，保持输入尺寸）→ `KSampler`（euler/simple、25 步、cfg 1、denoise 1.0）→ `VAEDecode` → `SaveImageAdvanced`，由 VAE 直接生成透明 alpha。
+- **涂抹识别主体**：在画布覆盖涂抹整个主体后运行；宿主 `maskOutline` 把遮罩画成主体外缘红色轮廓并把约束追加到提示词（`preservePrompt`: `Keep only the subject outlined in red and remove everything else, including the background.`；`promptSuffix`: `Remove the red outline as well and output a PNG image with a transparent background.`）。`{{mask_name}}` 不进入工作流，遮罩不上传；涂抹与提示词可同时使用。只涂一小笔不能代表主体，需涂满/圈出主体。
+- **快捷任务**（`ui.promptPresets`）：自动抠图（官方提示词）、保留人物、保留商品、保留宠物；`ui.promptPlaceholder` 说明自动与涂抹两种用法。`defaults`：`prompt` 官方、`preserveSize: true`、`brushSize: 80`、`steps: 25`、`cfg: 1`、`denoise: 1`、`seed: 42`、`timeoutMs: 1200000`。
+- **9 节点工作流** `workflows/qwen-image-2.1-matting.api.json`（对齐官方 `image_qwen_image_2_1_background_removal`，展开官方子图）：`UNETLoader`、`CLIPLoader`、`VAELoader`、`QwenImage21Cache`、`LoadImage`、`TextEncodeQwenImage21`（`images.image_1`、`resolution=0`）、`KSampler`、`VAEDecode`、`SaveImageAdvanced`。保存节点显式 `format: "png"`、`format.bit_depth: "8-bit"`、`format.channels: "RGBA (4 channels)"`、`format.input_color_space: "sRGB"`、`filename_prefix: "moguya_qwen_matting"`。不需要自定义节点，也不使用 6 步 LoRA。
+- **RGBA 保真**：`imageToPng` 上传输入（涂抹时为带红轮廓的引导图）；ComfyUI 下载结果后，宿主 `finalizePluginResult` 用 sharp 转 PNG（必要时按原尺寸 resize）**不 flatten**，alpha 保留；`inspectImage` 可报告 `hasAlpha`。插件 `providerMeta` 含 `outputChannels: 'RGBA'`、`variant: 'qwen-image-2.1-matting-rgba'`、`mattingMode: 'paint-guided' | 'auto'`。
+- **安装**（4 项）：3 个与其它 Qwen 插件完全相同的共享模型（INT8 扩散 6.76 GiB、INT8 Qwen3-VL 8B 8.71 GiB、bf16 RGBA VAE 644 MiB）+ 1 个工作流；已安装任一 Qwen 插件则只需补工作流。硬件：`int8`，最低 12 GB / 推荐 16 GB；8 GB 为 `insufficient`，安装前必须确认（UI 勾选 / MCP `acknowledgeHardwareWarning:true`）。
+- **ComfyUI 版本**：需包含 Qwen-Image 2.1 原生 RGBA VAE 与内置 `SaveImageAdvanced`（本机 ComfyUI 0.37.0 已实测可保存 4 通道 RGBA；过旧版本可能缺节点或丢失 alpha；新版 `SaveImageAdvanced` 另有显式 RGBA 通道选项，旧版会忽略该额外字段并按 4 通道 auto 保存）。来源：[Qwen/Qwen-Image-2.1](https://huggingface.co/Qwen/Qwen-Image-2.1)、[Comfy-Org/Qwen-Image-2.1](https://huggingface.co/Comfy-Org/Qwen-Image-2.1)、[官方背景移除工作流](https://github.com/Comfy-Org/workflow_templates/blob/main/templates/image_qwen_image_2_1_background_removal.json)、[官方教程](https://docs.comfy.org/tutorials/image/qwen/qwen-image-2-1)；许可 Qwen RESEARCH LICENSE AGREEMENT。
+- 详细说明见 [plugins/qwen-image-2.1-matting/README.md](./qwen-image-2.1-matting/README.md)。
 
 ## 插件入口
 

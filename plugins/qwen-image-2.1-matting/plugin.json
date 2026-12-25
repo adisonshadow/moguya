@@ -1,0 +1,171 @@
+{
+  "id": "qwen-image-2.1-matting",
+  "name": "抠图 Qwen-Image",
+  "version": "1.0.0",
+  "order": 8,
+  "description": "基于 Qwen-Image-2.1 原生 RGBA 透明通道的抠图插件：自动移除背景并输出带真实 alpha 的透明 PNG（不涂抹＝自动主体提取，等价于自动分割式抠图）；也可在画布涂抹整个主体，由宿主绘制红色轮廓并只保留红框内主体。无需额外分割模型。标记：抠图、透明背景、主体提取、Qwen-Image 2.1。",
+  "capability": "matting",
+  "capabilityLabel": "抠图",
+  "tags": ["抠图", "透明背景", "主体提取", "Qwen-Image 2.1"],
+  "keywords": ["抠图", "透明背景", "主体提取", "主体分割", "自动分割", "去背景", "alpha", "RGBA", "matting", "segmentation", "background removal", "Qwen-Image 2.1"],
+  "type": "local-comfyui",
+  "providers": ["comfyui"],
+  "maskRequiredFor": [],
+  "maskOutline": {
+    "color": [255, 0, 0],
+    "gap": 2,
+    "width": 3,
+    "widthLarge": 4,
+    "largeShortSide": 900,
+    "preservePrompt": "Keep only the subject outlined in red and remove everything else, including the background.",
+    "promptSuffix": "Remove the red outline as well and output a PNG image with a transparent background."
+  },
+  "entry": "index.mjs",
+  "workflow": "workflows/qwen-image-2.1-matting.api.json",
+  "engines": { "app": ">=0.1.0 <0.2.0", "pluginApi": 1 },
+  "hardware": {
+    "quantization": "int8",
+    "label": "INT8（Qwen-Image 2.1 扩散 + Qwen3-VL 8B INT8）",
+    "minVramGb": 12,
+    "recommendedVramGb": 16,
+    "notes": "与其它 Qwen-Image 2.1 插件共用 INT8 扩散模型、INT8 Qwen3-VL 8B 编码器与 bf16 RGBA VAE；抠图走官方背景移除路径（25 步、无 6 步 LoRA），12 GB 以下无法可靠运行，16 GB 以上更稳妥；8 GB 显卡没有更低量化版本可匹配。"
+  },
+  "source": {
+    "modelRepo": "https://huggingface.co/Qwen/Qwen-Image-2.1",
+    "comfyRepo": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1",
+    "baseRepo": "https://huggingface.co/Qwen/Qwen-Image-2.1",
+    "workflowRepo": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/image_qwen_image_2_1_background_removal.json",
+    "docs": "https://docs.comfy.org/tutorials/image/qwen/qwen-image-2-1",
+    "license": "Qwen RESEARCH LICENSE AGREEMENT（Qwen-Image-2.1 模型与衍生作品；使用前请阅读原仓库 LICENSE / NOTICE）"
+  },
+  "defaults": {
+    "prompt": "Remove the background, and output a PNG image",
+    "preserveSize": true,
+    "brushSize": 80,
+    "steps": 25,
+    "cfg": 1,
+    "denoise": 1,
+    "seed": 42,
+    "timeoutMs": 1200000
+  },
+  "ui": {
+    "imageLayerTool": true,
+    "projectEntry": true,
+    "hideAdvancedParams": true,
+    "promptPlaceholder": "自动抠图：直接运行（默认移除背景并输出透明 PNG）；涂抹主体：先在画布覆盖涂抹整个主体，再运行（只保留红框内主体）。可补充说明，如 keep only the person。",
+    "promptPresets": [
+      {
+        "label": "自动抠图",
+        "prompt": "Remove the background, and output a PNG image"
+      },
+      {
+        "label": "保留人物",
+        "prompt": "Remove the background and keep only the person, and output a PNG image with a transparent background."
+      },
+      {
+        "label": "保留商品",
+        "prompt": "Remove the background and keep only the product, and output a PNG image with a transparent background."
+      },
+      {
+        "label": "保留宠物",
+        "prompt": "Remove the background and keep only the pet, and output a PNG image with a transparent background."
+      }
+    ]
+  },
+  "adjustPanel": {
+    "canvas": {
+      "title": "抠图 Qwen-Image · 画布调整条",
+      "description": "不涂抹＝自动移除背景；涂抹＝只保留涂抹并识别出的主体。涂抹时请覆盖整个主体，宿主会在主体外缘画红色轮廓；支持清除遮罩后重涂。",
+      "controls": ["brushSize", "clearMask", "run", "apply", "exit"]
+    },
+    "sidebar": {
+      "title": "抠图 Qwen-Image · 右侧栏配置",
+      "description": "选择本地 ComfyUI 后直接开始处理即可自动抠图；需要指定保留对象时，先在画布涂抹整个主体或换用「保留人物 / 保留商品 / 保留宠物」预设。结果以带透明通道的 PNG 写回图层。",
+      "controls": ["prompt", "preserveSize"]
+    }
+  },
+  "install": {
+    "kind": "local-comfyui",
+    "models": [
+      {
+        "id": "qwen-image-2.1-int8",
+        "name": "Qwen-Image 2.1 扩散模型（INT8）",
+        "kind": "diffusion_model",
+        "required": true,
+        "location": "models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "path": "models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "sizeBytes": 7256783064,
+        "sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "note": "与「物体移除 / 提示词修图 / 扩图 / 文生图 Qwen-Image」插件共用的基础扩散模型（Comfy-Org 分发，约 6.76 GiB）；已安装过可直接复用。"
+      },
+      {
+        "id": "qwen3vl-8b-int8",
+        "name": "Qwen3-VL 8B 文本/视觉编码器（INT8）",
+        "kind": "text_encoder",
+        "required": true,
+        "location": "models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "path": "models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "sizeBytes": 9350798360,
+        "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "note": "与其它 Qwen-Image 2.1 插件共用（约 8.71 GiB）。"
+      },
+      {
+        "id": "qwen-image-2.1-vae",
+        "name": "Qwen-Image 2.1 VAE（RGBA 4 通道）",
+        "kind": "vae",
+        "required": true,
+        "location": "models/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "path": "models/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "sizeBytes": 675509688,
+        "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "note": "与其它 Qwen-Image 2.1 插件共用（约 644 MiB）；该 VAE 解码 4 通道 RGBA，是原生透明背景的关键。"
+      }
+    ],
+    "workflow": {
+      "id": "qwen-image-2.1-matting-api",
+      "name": "抠图 Qwen-Image · RGBA API 工作流",
+      "source": "workflows/qwen-image-2.1-matting.api.json",
+      "target": "user/default/workflows/moguya/qwen-image-2.1-matting.api.json",
+      "note": "安装时复制到 ComfyUI 的 user/default/workflows/moguya/；9 节点，对齐官方 image_qwen_image_2_1_background_removal：LoadImage → QwenImage21Cache → TextEncodeQwenImage21（resolution=0）→ KSampler（euler/simple，25 步，cfg 1）→ VAEDecode → SaveImageAdvanced（PNG 8-bit，format.channels=RGBA (4 channels)）。"
+    },
+    "methods": [
+      {
+        "id": "auto-install",
+        "label": "在 ComfyUI 内安装/复用模型与工作流（自动下载缺失项）",
+        "where": "local-comfyui",
+        "description": "先填写「本地 ComfyUI → 安装目录」，然后在插件详细配置或画布右侧栏「安装检查」中确认缺失项并下载。只要已安装任一其它 Qwen-Image 2.1 插件，3 个共享模型会直接复用，只补本插件的 RGBA 工作流。",
+        "steps": [
+          "打开「配置 → 本地 ComfyUI」，填写 ComfyUI 安装目录并保存",
+          "回到本插件详细配置 → 安装检查（或画布右侧栏的安装检查），点击「下载并安装缺失文件」并确认",
+          "等待模型下载校验完成；工作流复制到 user/default/workflows/moguya/",
+          "确保 ComfyUI 为较新版本（内置 SaveImageAdvanced 且支持 Qwen-Image 2.1 的 4 通道 RGBA VAE）并重启后使用；不需要额外自定义节点"
+        ]
+      },
+      {
+        "id": "manual-install",
+        "label": "手动准备模型文件（已自行下载）",
+        "where": "comfyui",
+        "description": "已下载 Qwen-Image-2.1 系列文件时，按清单放入 ComfyUI 对应目录并点击「检查安装」；本插件不需要 6 步 LoRA。",
+        "steps": [
+          "把 qwen_image_2.1_int8_convrot.safetensors 放到 models/diffusion_models/",
+          "把 qwen3vl_8b_int8_convrot.safetensors 放到 models/text_encoders/；qwen_image_2.1_vae_bf16.safetensors 放到 models/vae/",
+          "回到插件详细配置点击「检查安装」，确认 3 个模型与工作流均已安装",
+          "在画布选中图片图层 → 右侧栏「抠图 Qwen-Image」→ 直接自动抠图，或先涂抹主体后开始处理"
+        ]
+      }
+    ],
+    "notes": [
+      "模型与许可：Qwen-Image-2.1（https://huggingface.co/Qwen/Qwen-Image-2.1 ，Qwen RESEARCH LICENSE AGREEMENT）与 Comfy-Org/Qwen-Image-2.1 权重；使用前请阅读原仓库许可。工作流对齐官方 image_qwen_image_2_1_background_removal 模板。",
+      "原生 RGBA：Qwen-Image-2.1 的 VAE 解码出 4 通道；工作流末尾使用 SaveImageAdvanced 并显式设置 format.channels = RGBA (4 channels)，透明像素写入 PNG alpha；宿主 finalizePluginResult 只做 PNG 转码/可选缩放并保留 alpha，结果写回图层后可直接叠放在其它图层上。",
+      "自动抠图（不涂抹）：提示词用官方 \"Remove the background, and output a PNG image\"；Qwen-Image 2.1 直接生成带 alpha 的透明图，等价于原生主体提取，不依赖 BiRefNet/RMBG/SAM 等额外分割模型，也不增加模型下载。",
+      "涂抹识别主体（可选）：先在画布覆盖涂抹整个主体；宿主按 maskOutline 将遮罩画成主体外缘红色轮廓，并追加只保留红框内主体、移除背景与红框、输出透明 PNG 的约束，再送同一个工作流。只点一小笔不能代表整个主体，请涂满/圈出主体；可清除遮罩后重涂，也可配合「保留人物 / 保留商品 / 保留宠物」等指令。",
+      "官方参数：25 步、euler、simple、cfg 1、resolution=0（保持输入尺寸，不额外缩放；超大图较慢且更占显存），默认超时 20 分钟；与 6 步蒸馏的提示词修图不同，本插件走官方背景移除路径且不使用 6 步 LoRA。",
+      "系统要求：ComfyUI 需包含 Qwen-Image 2.1 原生 RGBA 支持与内置 SaveImageAdvanced；本机 ComfyUI 0.37.0 已实测可接受本工作流并保存 4 通道 RGBA（0.37.0 会忽略 format.channels 额外字段并按 auto 保留 4 通道，新版可用它显式强制 RGBA）；旧版缺节点会报节点不存在。无需自定义节点。显卡建议 ≥16 GB（最低 12 GB），8 GB 机器不匹配且没有更低量化版本。",
+      "安装体积：若尚未安装过 Qwen-Image 2.1 系列模型，共 3 个文件约 17.3 GB + 工作流；已安装任一其它 Qwen 插件则 3 个模型均已存在，只补工作流。下载支持 MOGUYA_HF_ENDPOINT 镜像与 hf-mirror 兜底。",
+      "抠图是生成式重绘：输出 alpha 由模型直接生成，复杂发丝/半透明物体/遮挡边缘可能不完美；需要精确保留某主体时优先涂抹主体或明确提示词。"
+    ]
+  }
+}

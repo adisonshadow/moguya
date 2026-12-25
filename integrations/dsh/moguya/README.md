@@ -41,8 +41,8 @@ Exact arguments, result shapes and worked examples live in the skill references 
 - **DSH** `0.3.0-rc.4` (declared `engines.dsh: ">=0.3.0-rc.4 <0.4.0-0"`). The bundle has no runtime dependencies and no build step.
 - **Node.js ≥ 22** at `C:/Program Files/nodejs/node.exe` (verified: v24.20.0 on the authoring machine).
 - **Moguya checkout** at `D:/DEV/moguya`, including `scripts/moguya-mcp-stdio.mjs` and `server/agent/**`.
-- **Local ComfyUI** running and reachable for image generation/editing, with the selected plugin's models, workflow and (for RealRestorer) custom nodes installed.
-- A GPU that fits the selected plugin's quantization. On the authoring machine (8 GB RTX 5060 Laptop) Qwen-Image 2.1, FLUX.1 Fill Dev and RealRestorer report `insufficient`; SD 1.5 is the low-VRAM option. Always trust the live `moguya_hardware` result.
+- **Local ComfyUI** running and reachable for image generation/editing, with the selected plugin's models, workflow and (for RealRestorer) custom nodes installed. `qwen-image-2.1-matting` additionally requires a recent ComfyUI with Qwen-Image 2.1 native RGBA VAE support and the built-in `SaveImageAdvanced` node; it needs no custom nodes and shares the other Qwen plugins' 3 base models.
+- A GPU that fits the selected plugin's quantization. On the authoring machine (8 GB RTX 5060 Laptop) the five Qwen-Image 2.1 plugins (including matting), FLUX.1 Fill Dev and RealRestorer report `insufficient`; SD 1.5 is the low-VRAM option. Always trust the live `moguya_hardware` result.
 
 The bundle does not download or bundle models, does not start ComfyUI, and stores no credentials. Moguya data defaults to `D:/DEV/moguya/.moguya-data` (`MOGUYA_DATA_DIR` overrides it for other setups).
 
@@ -123,7 +123,7 @@ Ask for Moguya work (for example "generate a picture of …", "remove the waterm
 1. Call read-only tools first (`moguya_status` → `moguya_hardware` → `moguya_list_plugins` / `moguya_list_projects`).
 2. Check plugin readiness and local ComfyUI before promising a generation; never claim a file was produced without a successful tool result.
 3. Explain hardware mismatches, get explicit user consent, and only then call `moguya_install_plugin` with `acknowledgeHardwareWarning: true`. No multi-GB download without approval.
-4. Use the correct plugin for the job and the correct mask contract: **black background, white strokes, PNG; white = area to edit**. `sd15-inpainting` and `flux1-fill-dev` require a mask; `qwen-image-2.1-remove-object` takes an optional mask (host turns it into a red outline); `qwen-image-2.1-prompt-edit`, `qwen-image-2.1-outpaint` and `realrestorer` take no mask.
+4. Use the correct plugin for the job and the correct mask contract: **black background, white strokes, PNG**. For inpainting/remove-object, white = area to edit/remove; for `qwen-image-2.1-matting`, white = the subject to KEEP (host turns the painted subject into a red outline and asks the model to keep only it; omit the mask for automatic background removal). `sd15-inpainting` and `flux1-fill-dev` require a mask; `qwen-image-2.1-remove-object` and `qwen-image-2.1-matting` take an optional mask; `qwen-image-2.1-prompt-edit`, `qwen-image-2.1-outpaint` and `realrestorer` take no mask. `qwen-image-2.1-matting` returns a real RGBA transparent PNG.
 5. Prefer non-destructive `mode` values (`new-layer` / `new-project`) unless the user asked to replace the layer.
 6. Author plugins by reading `plugins/README.md`, then `moguya_plugin_scaffold` → `moguya_plugin_write_file` → `moguya_plugin_validate` → install → test with `moguya_edit_image`.
 

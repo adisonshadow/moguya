@@ -29,6 +29,8 @@ export interface PluginAdjustToolbarProps {
   requiresMask: boolean;
   /** 插件是否使用遮罩；false 时隐藏笔刷/清除并显示「无需遮罩」 */
   maskSupported?: boolean;
+  /** 可选遮罩插件的说明（来自 manifest.adjustPanel.canvas.description）；缺省时回退到通用文案 */
+  optionalMaskHint?: string;
   busy: boolean;
   resultReady: boolean;
   /** 插件模型/工作流尚未安装完整：禁用开始按钮；仅由右侧栏「安装检查」入口处理 */
@@ -75,6 +77,7 @@ export const PluginAdjustToolbar: React.FC<PluginAdjustToolbarProps> = ({
   hasMask,
   requiresMask,
   maskSupported = true,
+  optionalMaskHint,
   busy,
   resultReady,
   installBlocked = false,
@@ -137,7 +140,10 @@ export const PluginAdjustToolbar: React.FC<PluginAdjustToolbarProps> = ({
     status = <span>此插件不使用遮罩：在右侧栏填写修图指令后点击「开始处理」。</span>;
   } else if (!requiresMask) {
     status = (
-      <span>遮罩可选：可直接运行；涂抹水印/物体后会用红色轮廓限定移除范围。</span>
+      <span>
+        {optionalMaskHint ||
+          '遮罩可选：可直接运行；涂抹水印/物体后会用红色轮廓限定移除范围。'}
+      </span>
     );
   } else {
     status = <span>在画布上涂抹需要处理的区域（半透明蓝色），然后开始处理。</span>;

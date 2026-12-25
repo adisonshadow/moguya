@@ -1,14 +1,15 @@
 /**
  * pluginHost 测试：
- *   - 七个真实插件的完整契约与排序：物体移除 Qwen-Image（order 1，17 节点、maskOutline）、
+ *   - 八个真实插件的完整契约与排序：物体移除 Qwen-Image（order 1，17 节点、maskOutline）、
  *     局部重绘 SD 1.5（order 2，9 节点固定 checkpoint 工作流、1 模型 + 1 工作流、必需遮罩）
  *     局部重绘 FLUX.1（order 3，14 节点 fill 工作流、5 模型/LoRA + 1 工作流、必需遮罩、无 maskOutline）、
  *     提示词修图 Qwen-Image（order 4，16 节点、无遮罩、4 共享模型 + 1 工作流）、
  *     扩图 Qwen-Image（order 5，17 节点、双 LoRA、无遮罩、5 模型 + 1 工作流）、
  *     文生图 Qwen-Image（order 6，14 节点 T2I、ui.generation、无 image_name/mask_name、4 共享模型 + 1 工作流）、
- *     真实照片修复 RealRestorer（order 7，5 节点、无遮罩、20 模型 + 9 自定义节点文件 + 1 工作流、ui.promptPresets）
- *   - listPlugins 合并 settings.pluginSettings.enabled 与 installStatus（未填目录/缺失 6、2、6、5、6、5、30/已安装/getSettings 抛错）
- *   - 共享模型路径 fixture：Qwen / 提示词修图 / 扩图 / 提示词画图 的 4 个模型 size/sha 完全一致，7 插件可同时 installed
+ *     真实照片修复 RealRestorer（order 7，5 节点、无遮罩、20 模型 + 9 自定义节点文件 + 1 工作流、ui.promptPresets）、
+ *     抠图 Qwen-Image（order 8，9 节点 RGBA 工作流、无 6 步 LoRA、3 个共享模型 + 1 工作流、maskOutline + promptPresets）
+ *   - listPlugins 合并 settings.pluginSettings.enabled 与 installStatus（未填目录/缺失 6、2、6、5、6、5、30、4/已安装/getSettings 抛错）
+ *   - 共享模型路径 fixture：Qwen / 提示词修图 / 扩图 / 提示词画图 / 抠图 的 3 个基础模型（+ 前四者 6 步 LoRA）size/sha 完全一致，8 插件可同时 installed
  *   - runPlugin 的真实插件安装门槛与 ENABLED=false 拒跑
  *   - runPlugin 真实 SD 插件：options 合并优先级（manifest.defaults < pluginSettings < request.options）、
  *     固定 checkpoint 不查询 /object_info、不随连接 defaultCheckpoint 改变
@@ -50,6 +51,8 @@ import {
   TEXT_TO_IMAGE_PLUGIN_ID,
   REALRESTORER_PLUGIN_ID,
   REALRESTORER_PLUGIN_NAME,
+  MATTING_PLUGIN_ID,
+  MATTING_PLUGIN_NAME,
   REAL_PLUGIN_IDS,
   quietLog,
   startMockComfyUi,
@@ -109,6 +112,13 @@ const REALRESTORER_TOTAL_BYTES =
   REALRESTORER_MODEL_BYTES + REALRESTORER_NODE_BYTES + REALRESTORER_WORKFLOW_SOURCE_SIZE;
 const REALRESTORER_WORKFLOW_TARGET = 'user/default/workflows/moguya/realrestorer.api.json';
 const REALRESTORER_NODE_TARGET = 'custom_nodes/ComfyUI-RealRestorer';
+const MATTING_DEFAULT_PROMPT = 'Remove the background, and output a PNG image';
+const MATTING_PRESERVE_PROMPT =
+  'Keep only the subject outlined in red and remove everything else, including the background.';
+const MATTING_PROMPT_SUFFIX =
+  'Remove the red outline as well and output a PNG image with a transparent background.';
+const MATTING_WORKFLOW_TARGET =
+  'user/default/workflows/moguya/qwen-image-2.1-matting.api.json';
 const REALRESTORER_NODE_FILE_PATHS = [
   '__init__.py',
   'nodes.py',
@@ -180,7 +190,7 @@ let genericRoot;
 let genericPluginsRoot;
 
 before(async () => {
-  // 真实插件列表现有 7 个；共用同一个临时 pluginsRoot / installDir，覆盖七插件列表、installStatus 与运行。
+  // 真实插件列表现有 8 个；共用同一个临时 pluginsRoot / installDir，覆盖八插件列表、installStatus 与运行。
   installedFixture = await createRealPluginsFixture({ seed: true });
   genericRoot = await makeTempDir('moguya-plugin-fixtures-');
   genericPluginsRoot = path.join(genericRoot, 'plugins');
@@ -269,21 +279,21 @@ async function writePluginFixture(root, dirName, manifest, entrySource) {
 const DEFAULT_ENTRY = 'export async function execute() { return { image: "" }; }\n';
 
 // ---------------------------------------------------------------------------
-// 插件发现：七个真实插件（order 1..7）
+// 插件发现：八个真实插件（order 1..8）
 // ---------------------------------------------------------------------------
 
-test('listPlugins 发现 7 个真实插件并按 order 排序：Qwen 1 / SD 1.5 2 / FLUX 3 / 提示词修图 4 / 扩图 5 / 提示词画图 6 / 真实照片修复 RealRestorer 7 契约完整', async () => {
+test('listPlugins 发现 8 个真实插件并按 order 排序：Qwen 1 / SD 1.5 2 / FLUX 3 / 提示词修图 4 / 扩图 5 / 提示词画图 6 / 真实照片修复 RealRestorer 7 / 抠图 Qwen-Image 8 契约完整', async () => {
   const list = await listPlugins({ pluginsRoot: PLUGINS_ROOT, log: quietLog });
   assert.ok(Array.isArray(list), 'listPlugins 应返回数组');
-  assert.equal(list.length, 7, '真实插件现在是 7 个：Qwen、SD 1.5、FLUX、提示词修图、扩图、提示词画图、真实照片修复 RealRestorer');
+  assert.equal(list.length, 8, '真实插件现在是 8 个：Qwen、SD 1.5、FLUX、提示词修图、扩图、提示词画图、真实照片修复 RealRestorer、抠图 Qwen-Image');
   assert.deepEqual(
     list.map((p) => p.id),
     REAL_PLUGIN_IDS,
-    '应按 manifest.order 排序：Qwen 1、SD 2、FLUX 3、提示词修图 4、扩图 5、提示词画图 6、RealRestorer 7',
+    '应按 manifest.order 排序：Qwen 1、SD 2、FLUX 3、提示词修图 4、扩图 5、提示词画图 6、RealRestorer 7、抠图 8',
   );
   assert.deepEqual(
     list.map((p) => p.order),
-    [1, 2, 3, 4, 5, 6, 7],
+    [1, 2, 3, 4, 5, 6, 7, 8],
   );
   assert.deepEqual(
     list.map((p) => p.name),
@@ -295,6 +305,7 @@ test('listPlugins 发现 7 个真实插件并按 order 排序：Qwen 1 / SD 1.5 
       OUTPAINT_PLUGIN_NAME,
       TEXT_TO_IMAGE_PLUGIN_NAME,
       REALRESTORER_PLUGIN_NAME,
+      MATTING_PLUGIN_NAME,
     ],
   );
 
@@ -1472,13 +1483,157 @@ test('listPlugins 发现 7 个真实插件并按 order 排序：Qwen 1 / SD 1.5 
   assert.ok(rr.install.notes.some((note) => note.includes('custom_nodes/ComfyUI-RealRestorer')));
   assert.equal('dir' in rr, false);
   assert.equal('entryPath' in rr, false);
+
+  // ---------- 抠图 Qwen-Image（order 8，9 节点 RGBA 工作流、3 共享模型 + 1 工作流、maskOutline） ----------
+  const m = list[7];
+  assert.equal(m.id, MATTING_PLUGIN_ID);
+  assert.equal(m.name, MATTING_PLUGIN_NAME);
+  assert.equal(m.version, '1.0.0');
+  assert.equal(m.order, 8);
+  assert.equal(m.capability, 'matting');
+  assert.equal(m.capabilityLabel, '抠图');
+  assert.deepEqual(m.tags, ['抠图', '透明背景', '主体提取', 'Qwen-Image 2.1']);
+  assert.match(m.description, /RGBA|透明/);
+  assert.match(m.description, /抠图/);
+  assert.equal(m.enabled, true, '默认应启用');
+  assert.equal(m.type, 'local-comfyui');
+  assert.deepEqual(m.providers, ['comfyui']);
+  assert.deepEqual(m.compatibleModelCapabilities, []);
+  assert.deepEqual(m.maskRequiredFor, [], '遮罩可选（自动抠图无需遮罩）');
+  assert.equal('supportsWorkflowOverride' in m, false);
+  assert.equal('installStatus' in m, false);
+  assert.deepEqual(m.compatibility, {
+    range: '>=0.1.0 <0.2.0',
+    supported: true,
+    currentAppVersion: APP_VERSION,
+    pluginApiVersion: PLUGIN_API_VERSION,
+    pluginApiSupported: true,
+  });
+
+  // maskOutline：与其它 Qwen 插件相同的红轮廓几何；官方背景移除 + 透明 PNG 约束
+  assert.deepEqual(m.maskOutline, {
+    color: [255, 0, 0],
+    gap: 2,
+    width: 3,
+    widthLarge: 4,
+    largeShortSide: 900,
+    preservePrompt: MATTING_PRESERVE_PROMPT,
+    promptSuffix: MATTING_PROMPT_SUFFIX,
+  });
+
+  // UI：6 个通用布尔 + promptPlaceholder / 4 个快捷任务（自动抠图 / 保留人物 / 保留商品 / 保留宠物）
+  assert.deepEqual(m.ui, {
+    imageLayerTool: true,
+    projectEntry: true,
+    hideAdvancedParams: true,
+    hideCheckpoint: false,
+    generation: false,
+    outpaint: false,
+    promptPlaceholder:
+      '自动抠图：直接运行（默认移除背景并输出透明 PNG）；涂抹主体：先在画布覆盖涂抹整个主体，再运行（只保留红框内主体）。可补充说明，如 keep only the person。',
+    promptPresets: m.ui.promptPresets,
+  });
+  assert.deepEqual(
+    m.ui.promptPresets.map((preset) => preset.label),
+    ['自动抠图', '保留人物', '保留商品', '保留宠物'],
+  );
+  assert.equal(m.ui.promptPresets[0].prompt, MATTING_DEFAULT_PROMPT);
+  assert.ok(m.adjustPanel?.canvas?.title);
+  assert.ok(m.adjustPanel?.sidebar?.title);
+  assert.deepEqual(m.adjustPanel.canvas.controls, ['brushSize', 'clearMask', 'run', 'apply', 'exit']);
+  assert.deepEqual(m.adjustPanel.sidebar.controls, ['prompt', 'preserveSize']);
+
+  // defaults：官方背景移除提示词；25 步 / cfg 1 / denoise 1 / brushSize 80 / preserveSize true；不公开 seed/timeoutMs
+  assert.equal(m.defaults.prompt, MATTING_DEFAULT_PROMPT);
+  assert.equal(m.defaults.preserveSize, true);
+  assert.equal(m.defaults.brushSize, 80);
+  assert.equal(m.defaults.steps, 25);
+  assert.equal(m.defaults.cfg, 1);
+  assert.equal(m.defaults.denoise, 1);
+  assert.equal(m.defaults.negativePrompt, undefined);
+  assert.equal('seed' in m.defaults, false);
+  assert.equal('timeoutMs' in m.defaults, false);
+
+  // 工作流：9 节点官方 Qwen-Image 2.1 背景移除路径；SaveImageAdvanced 显式 RGBA 4 通道；无 6 步 LoRA / mask / checkpoint
+  const mwf = JSON.parse(m.workflowTemplate);
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(mwf).map(([id, node]) => [id, node.class_type])),
+    {
+      '1': 'UNETLoader',
+      '2': 'CLIPLoader',
+      '3': 'VAELoader',
+      '4': 'QwenImage21Cache',
+      '5': 'LoadImage',
+      '6': 'TextEncodeQwenImage21',
+      '7': 'KSampler',
+      '8': 'VAEDecode',
+      '9': 'SaveImageAdvanced',
+    },
+  );
+  assert.equal(Object.keys(mwf).length, 9, '抠图工作流应为 9 个节点');
+  assert.equal(mwf['1'].inputs.unet_name, 'qwen_image_2.1_int8_convrot.safetensors');
+  assert.equal(mwf['2'].inputs.clip_name, 'qwen3vl_8b_int8_convrot.safetensors');
+  assert.equal(mwf['2'].inputs.type, 'qwen_image');
+  assert.equal(mwf['3'].inputs.vae_name, 'qwen_image_2.1_vae_bf16.safetensors');
+  assert.deepEqual(mwf['4'].inputs.model, ['1', 0]);
+  assert.equal(mwf['5'].inputs.image, '{{image_name}}');
+  assert.equal(mwf['6'].inputs.prompt, '{{prompt}}');
+  assert.equal(mwf['6'].inputs.negative_prompt, '{{negative_prompt}}');
+  assert.equal(mwf['6'].inputs.resolution, 0);
+  assert.deepEqual(mwf['6'].inputs['images.image_1'], ['5', 0]);
+  assert.deepEqual(mwf['6'].inputs.vae, ['3', 0]);
+  assert.equal(mwf['7'].inputs.steps, '{{steps}}');
+  assert.equal(mwf['7'].inputs.cfg, '{{cfg}}');
+  assert.equal(mwf['7'].inputs.seed, '{{seed}}');
+  assert.equal(mwf['7'].inputs.sampler_name, 'euler');
+  assert.equal(mwf['7'].inputs.scheduler, 'simple');
+  assert.equal(mwf['7'].inputs.denoise, 1.0);
+  assert.deepEqual(mwf['8'].inputs.samples, ['7', 0]);
+  assert.deepEqual(mwf['9'].inputs.images, ['8', 0]);
+  assert.equal(mwf['9'].inputs.filename_prefix, 'moguya_qwen_matting');
+  assert.equal(mwf['9'].inputs.format, 'png');
+  assert.equal(mwf['9'].inputs['format.bit_depth'], '8-bit');
+  assert.equal(mwf['9'].inputs['format.channels'], 'RGBA (4 channels)');
+  assert.equal(mwf['9'].inputs['format.input_color_space'], 'sRGB');
+  assert.equal(m.workflowTemplate.includes('{{mask_name}}'), false);
+  assert.equal(m.workflowTemplate.includes('LoadImageMask'), false);
+  assert.equal(m.workflowTemplate.includes('CheckpointLoader'), false);
+  assert.equal(m.workflowTemplate.includes('LoraLoader'), false, '抠图不使用 6 步蒸馏 LoRA');
+  assert.equal(m.workflowTemplate.includes('ManualSigmas'), false);
+
+  // 安装计划：3 个共享模型（不含 6 步 LoRA）+ 1 个 RGBA 工作流 = 4 项；无自定义节点
+  assert.equal(m.install.kind, 'local-comfyui');
+  assert.equal(m.install.models.length, 3);
+  assert.deepEqual(
+    m.install.models.map((model) => model.id),
+    ['qwen-image-2.1-int8', 'qwen3vl-8b-int8', 'qwen-image-2.1-vae'],
+  );
+  assert.deepEqual(
+    m.install.models.map((model) => model.path),
+    EXPECTED_MODEL_PATHS.slice(0, 3),
+  );
+  assert.deepEqual(
+    m.install.models.reduce((sum, model) => sum + model.sizeBytes, 0),
+    17_283_091_112,
+    '3 个共享模型合计 17,283,091,112 B（不含 6 步 LoRA）',
+  );
+  assert.equal(m.install.models.some((model) => model.kind === 'lora'), false);
+  assert.equal('customNodes' in m.install, false, '抠图不需要自定义节点');
+  assert.equal(m.install.workflow.id, 'qwen-image-2.1-matting-api');
+  assert.equal(m.install.workflow.source, 'workflows/qwen-image-2.1-matting.api.json');
+  assert.equal(m.install.workflow.target, MATTING_WORKFLOW_TARGET);
+  assert.equal(m.install.methods.length, 2);
+  assert.deepEqual(m.install.methods.map((method) => method.where), ['local-comfyui', 'comfyui']);
+  assert.ok(m.install.notes.length >= 4);
+  assert.equal('dir' in m, false);
+  assert.equal('entryPath' in m, false);
 });
 
 // ---------------------------------------------------------------------------
 // installStatus 合并 + enabled
 // ---------------------------------------------------------------------------
 
-test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录报错、七插件缺失 6/2/6/5/6/5/30、已安装、getSettings 抛错回落', async () => {
+test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录报错、八插件缺失 6/2/6/5/6/5/30/4、已安装、getSettings 抛错回落', async () => {
   const fluxWorkflowSourceSize = (
     await fs.stat(path.join(PLUGINS_ROOT, FLUX_PLUGIN_ID, 'workflows', 'flux1-fill-dev.api.json'))
   ).size;
@@ -1507,19 +1662,24 @@ test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录
       path.join(PLUGINS_ROOT, REALRESTORER_PLUGIN_ID, 'workflows', 'realrestorer.api.json'),
     )
   ).size;
+  const mattingWorkflowSourceSize = (
+    await fs.stat(
+      path.join(PLUGINS_ROOT, MATTING_PLUGIN_ID, 'workflows', 'qwen-image-2.1-matting.api.json'),
+    )
+  ).size;
   assert.equal(
     realrestorerWorkflowSourceSize,
     REALRESTORER_WORKFLOW_SOURCE_SIZE,
     'RealRestorer 工作流源文件大小',
   );
   const plain = await listPlugins({ pluginsRoot: PLUGINS_ROOT, log: quietLog });
-  assert.equal(plain.length, 7);
+  assert.equal(plain.length, 8);
   assert.ok(plain.every((p) => p.enabled === true), '默认都应启用');
   assert.ok(plain.every((p) => !('installStatus' in p)), '没有 getSettings 不计算安装状态');
 
-  // 空 settings：七个插件都有安装计划 → installStatus 存在，但未填 installDir → ok:false + 可读错误
+  // 空 settings：八个插件都有安装计划 → installStatus 存在，但未填 installDir → ok:false + 可读错误
   const noDirList = await listPlugins({ pluginsRoot: PLUGINS_ROOT, getSettings: () => ({}), log: quietLog });
-  assert.equal(noDirList.length, 7);
+  assert.equal(noDirList.length, 8);
   const noDirById = Object.fromEntries(noDirList.map((p) => [p.id, p]));
   for (const id of REAL_PLUGIN_IDS) {
     assert.equal(noDirById[id].enabled, true, `${id} 默认启用`);
@@ -1568,8 +1728,13 @@ test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录
     REALRESTORER_TOTAL_BYTES,
     'RealRestorer 安装体积 = 20 模型/Processor（41,811,919,656）+ 9 节点文件（93,389）+ 工作流模板（1,073）= 41,812,014,118 字节',
   );
+  assert.equal(
+    noDirById[MATTING_PLUGIN_ID].installStatus.totalBytes,
+    17_283_091_112 + mattingWorkflowSourceSize,
+    '抠图安装体积 = 3 个共享基础模型（17,283,091,112 B，无 6 步 LoRA）+ 工作流模板',
+  );
 
-  // getSettings 直接传普通对象也可；禁用 Qwen 不影响其他 6 个默认启用，七个 installStatus 各自合并
+  // getSettings 直接传普通对象也可；禁用 Qwen 不影响其他 7 个默认启用，八个 installStatus 各自合并
   const disabledSettings = {
     pluginSettings: { [REAL_PLUGIN_ID]: { enabled: false } },
     localComfyui: { installDir: installedFixture.installDir },
@@ -1579,7 +1744,7 @@ test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录
     getSettings: disabledSettings,
     log: quietLog,
   });
-  assert.equal(disabledList.length, 7);
+  assert.equal(disabledList.length, 8);
   const disabledById = Object.fromEntries(disabledList.map((p) => [p.id, p]));
   assert.equal(disabledById[REAL_PLUGIN_ID].enabled, false);
   assert.equal(disabledById[SD15_PLUGIN_ID].enabled, true, '未配置的 SD 插件默认启用');
@@ -1590,11 +1755,11 @@ test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录
   }
   assert.deepEqual(
     REAL_PLUGIN_IDS.map((id) => disabledById[id].installStatus.items.length),
-    [6, 2, 6, 5, 6, 5, 30],
-    '七插件安装项数：Qwen 6 / SD 2 / FLUX 6 / 提示词修图 5 / 扩图 6 / 提示词画图 5 / RealRestorer 30',
+    [6, 2, 6, 5, 6, 5, 30, 4],
+    '八插件安装项数：Qwen 6 / SD 2 / FLUX 6 / 提示词修图 5 / 扩图 6 / 提示词画图 5 / RealRestorer 30 / 抠图 4',
   );
 
-  // 读取设置抛错：仍返回 7 个插件元数据，enabled 回落 true，且不合并 installStatus
+  // 读取设置抛错：仍返回 8 个插件元数据，enabled 回落 true，且不合并 installStatus
   const failing = await listPlugins({
     pluginsRoot: PLUGINS_ROOT,
     getSettings: () => {
@@ -1602,11 +1767,11 @@ test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录
     },
     log: quietLog,
   });
-  assert.equal(failing.length, 7);
+  assert.equal(failing.length, 8);
   assert.ok(failing.every((p) => p.enabled === true));
   assert.ok(failing.every((p) => !('installStatus' in p)));
 
-  // 临时小模型副本：空 installDir → 依次缺失 6 / 2 / 6 / 5 / 6 / 5 / 30；写小文件后 → installed
+  // 临时小模型副本：空 installDir → 依次缺失 6 / 2 / 6 / 5 / 6 / 5 / 30 / 4；写小文件后 → installed
   const missingDir = path.join(installedFixture.tmp, 'empty-install');
   const missingSettings = {
     localComfyui: { enabled: true, baseUrl: 'http://127.0.0.1:9', installDir: missingDir },
@@ -1616,7 +1781,7 @@ test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录
     getSettings: () => missingSettings,
     log: quietLog,
   });
-  assert.equal(missing.length, 7);
+  assert.equal(missing.length, 8);
   const missingById = Object.fromEntries(missing.map((p) => [p.id, p]));
   const qwenMissing = missingById[REAL_PLUGIN_ID].installStatus;
   assert.equal(qwenMissing.ok, true);
@@ -1824,6 +1989,43 @@ test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录
     'RealRestorer 总大小 = 20 模型 + 9 节点文件 + 工作流模板大小',
   );
 
+  // 抠图：3 个共享基础模型 + 1 个工作流 = 4 项（无 6 步 LoRA、无自定义节点）
+  const mMissing = missingById[MATTING_PLUGIN_ID].installStatus;
+  assert.equal(mMissing.ok, true);
+  assert.equal(mMissing.installed, false);
+  assert.equal(mMissing.missing.length, 4, '抠图有 3 个共享模型 + 1 个工作流');
+  assert.equal(mMissing.items.length, 4);
+  assert.equal(mMissing.missingBytes, mMissing.totalBytes);
+  assert.equal(mMissing.canInstall, true);
+  assert.deepEqual(
+    mMissing.missing.map((item) => item.kind),
+    ['model', 'model', 'model', 'workflow'],
+    '抠图缺失项顺序：3 共享模型 → 1 工作流',
+  );
+  assert.deepEqual(
+    mMissing.missing.map((item) => item.id),
+    ['qwen-image-2.1-int8', 'qwen3vl-8b-int8', 'qwen-image-2.1-vae', 'qwen-image-2.1-matting-api'],
+  );
+  assert.deepEqual(
+    mMissing.missing.map((item) => item.target),
+    [...EXPECTED_MODEL_PATHS.slice(0, 3), MATTING_WORKFLOW_TARGET],
+  );
+  assert.equal(mMissing.missing[3].sizeBytes, mattingWorkflowSourceSize);
+  for (const model of installedFixture.matting.manifest.install.models) {
+    const qwenModel = installedFixture.qwen.manifest.install.models.find(
+      (item) => item.path === model.path,
+    );
+    assert.ok(qwenModel, `Qwen manifest 应声明共享模型 ${model.path}`);
+    assert.equal(model.sizeBytes, qwenModel.sizeBytes, `抠图与 Qwen 共享模型大小应一致：${model.path}`);
+    assert.equal(model.sha256, qwenModel.sha256, `抠图与 Qwen 共享模型 sha256 应一致：${model.path}`);
+  }
+  assert.equal(
+    mMissing.totalBytes,
+    installedFixture.matting.modelFiles.reduce((sum, file) => sum + file.sizeBytes, 0) +
+      mattingWorkflowSourceSize,
+    '抠图总大小 = 3 个共享基础模型（无 6 步 LoRA）+ 工作流模板大小',
+  );
+
   for (const entry of [
     installedFixture.qwen,
     installedFixture.sd15,
@@ -1832,6 +2034,7 @@ test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录
     installedFixture.outpaint,
     installedFixture.textToImage,
     installedFixture.realrestorer,
+    installedFixture.matting,
   ]) {
     await seedInstallDir({
       installDir: missingDir,
@@ -1846,7 +2049,7 @@ test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录
     getSettings: () => missingSettings,
     log: quietLog,
   });
-  assert.equal(installed.length, 7);
+  assert.equal(installed.length, 8);
   const installedById = Object.fromEntries(installed.map((p) => [p.id, p]));
   for (const [id, expectedItems] of [
     [REAL_PLUGIN_ID, 6],
@@ -1856,6 +2059,7 @@ test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录
     [OUTPAINT_PLUGIN_ID, 6],
     [TEXT_TO_IMAGE_PLUGIN_ID, 5],
     [REALRESTORER_PLUGIN_ID, 30],
+    [MATTING_PLUGIN_ID, 4],
   ]) {
     const status = installedById[id].installStatus;
     assert.equal(status.ok, true, `${id}: ok`);
@@ -1867,40 +2071,62 @@ test('listPlugins 合并 pluginSettings.enabled 与 installStatus：未填目录
   }
 });
 
-test('共享模型 fixture 一致性：Qwen / 提示词修图 / 扩图 / 提示词画图的 4 个模型 size/sha/字节一致，七插件可同时 installed', async () => {
-  const sharedIds = [
-    REAL_PLUGIN_ID,
-    PROMPT_EDIT_PLUGIN_ID,
-    OUTPAINT_PLUGIN_ID,
-    TEXT_TO_IMAGE_PLUGIN_ID,
-  ];
+test('共享模型 fixture 一致性：Qwen / 提示词修图 / 扩图 / 提示词画图 / 抠图的 3 个基础模型 + 前四者 6 步 LoRA size/sha/字节一致，八插件可同时 installed', async () => {
   const sharedPaths = EXPECTED_MODEL_PATHS.slice(0, 4);
-  for (const relPath of sharedPaths) {
-    const rows = sharedIds.map((id) => {
-      const entry = installedFixture.plugins[id];
-      assert.ok(entry, `fixture 应包含 ${id}`);
-      const model = entry.manifest.install.models.find((m) => m.path === relPath);
-      const file = entry.modelFiles.find((f) => f.path === relPath);
-      assert.ok(model, `${id} 应声明共享模型 ${relPath}`);
-      assert.ok(file, `${id} 的 modelFiles 应包含 ${relPath}`);
-      return { id, model, file };
-    });
-    const [ref, ...rest] = rows;
-    for (const row of rest) {
-      assert.equal(row.model.sizeBytes, ref.model.sizeBytes, `${row.id} 共享模型大小应一致：${relPath}`);
-      assert.equal(row.model.sha256, ref.model.sha256, `${row.id} 共享模型 sha256 应一致：${relPath}`);
-      assert.equal(row.model.url, ref.model.url, `${row.id} 共享模型 URL 应一致：${relPath}`);
-      assert.equal(row.model.kind, ref.model.kind);
-      assert.ok(row.file.content.equals(ref.file.content), `${row.id} 共享模型假内容应逐字节一致：${relPath}`);
+  // 3 个基础模型（unet / 文本编码器 / VAE）由 5 个 Qwen 系列插件共享；6 步蒸馏 LoRA 仅前四个使用，抠图不带 LoRA。
+  const groups = [
+    {
+      ids: [
+        REAL_PLUGIN_ID,
+        PROMPT_EDIT_PLUGIN_ID,
+        OUTPAINT_PLUGIN_ID,
+        TEXT_TO_IMAGE_PLUGIN_ID,
+        MATTING_PLUGIN_ID,
+      ],
+      paths: EXPECTED_MODEL_PATHS.slice(0, 3),
+    },
+    {
+      ids: [REAL_PLUGIN_ID, PROMPT_EDIT_PLUGIN_ID, OUTPAINT_PLUGIN_ID, TEXT_TO_IMAGE_PLUGIN_ID],
+      paths: [EXPECTED_MODEL_PATHS[3]],
+    },
+  ];
+  for (const { ids: sharedIds, paths } of groups) {
+    for (const relPath of paths) {
+      const rows = sharedIds.map((id) => {
+        const entry = installedFixture.plugins[id];
+        assert.ok(entry, `fixture 应包含 ${id}`);
+        const model = entry.manifest.install.models.find((m) => m.path === relPath);
+        const file = entry.modelFiles.find((f) => f.path === relPath);
+        assert.ok(model, `${id} 应声明共享模型 ${relPath}`);
+        assert.ok(file, `${id} 的 modelFiles 应包含 ${relPath}`);
+        return { id, model, file };
+      });
+      const [ref, ...rest] = rows;
+      for (const row of rest) {
+        assert.equal(row.model.sizeBytes, ref.model.sizeBytes, `${row.id} 共享模型大小应一致：${relPath}`);
+        assert.equal(row.model.sha256, ref.model.sha256, `${row.id} 共享模型 sha256 应一致：${relPath}`);
+        assert.equal(row.model.url, ref.model.url, `${row.id} 共享模型 URL 应一致：${relPath}`);
+        assert.equal(row.model.kind, ref.model.kind);
+        assert.ok(row.file.content.equals(ref.file.content), `${row.id} 共享模型假内容应逐字节一致：${relPath}`);
+      }
+      // seed 之后磁盘文件必须仍是所有插件共同声明的那一份内容（后写入的共享路径不能覆盖成别的内容）
+      const onDisk = await fs.readFile(
+        path.join(installedFixture.installDir, ...relPath.split('/')),
+      );
+      assert.ok(onDisk.equals(ref.file.content), `installDir 中共享文件应与 manifest 一致：${relPath}`);
+      assert.equal(onDisk.length, ref.model.sizeBytes);
+      assert.equal(sha256Hex(onDisk), ref.model.sha256);
     }
-    // seed 之后磁盘文件必须仍是所有插件共同声明的那一份内容（后写入的共享路径不能覆盖成别的内容）
-    const onDisk = await fs.readFile(
-      path.join(installedFixture.installDir, ...relPath.split('/')),
-    );
-    assert.ok(onDisk.equals(ref.file.content), `installDir 中共享文件应与 manifest 一致：${relPath}`);
-    assert.equal(onDisk.length, ref.model.sizeBytes);
-    assert.equal(sha256Hex(onDisk), ref.model.sha256);
   }
+  // 抠图只声明 3 个基础模型 + 工作流，不应带 6 步蒸馏 LoRA。
+  assert.deepEqual(
+    installedFixture.matting.manifest.install.models.map((model) => model.path),
+    EXPECTED_MODEL_PATHS.slice(0, 3),
+  );
+  assert.equal(
+    installedFixture.matting.manifest.install.models.some((model) => model.kind === 'lora'),
+    false,
+  );
   // 只应写一份共享模型文件（而不是按插件重复/覆盖）。
   const sharedDiskFiles = await Promise.all(
     sharedPaths.map((relPath) =>
@@ -1919,11 +2145,11 @@ test('共享模型 fixture 一致性：Qwen / 提示词修图 / 扩图 / 提示�
     getSettings: () => settingsForInstalled(),
     log: quietLog,
   });
-  assert.equal(list.length, 7);
+  assert.equal(list.length, 8);
   assert.deepEqual(
     list.map((p) => [p.id, p.installStatus.ok, p.installStatus.installed, p.installStatus.missing.length]),
     REAL_PLUGIN_IDS.map((id) => [id, true, true, 0]),
-    '七个插件应能在同一个 installDir 中同时处于 installed 状态（共享路径不互相覆盖）',
+    '八个插件应能在同一个 installDir 中同时处于 installed 状态（共享路径不互相覆盖）',
   );
 });
 

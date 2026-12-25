@@ -4,7 +4,7 @@
 
 图像 AI 能力采用插件化架构：`plugins/` 中的插件只能通过 **ComfyUI HTTP API** 或 **大模型 API（OpenAI 兼容）** 执行，不内置本地推理模型。
 
-当前内置七个**定向的本地 ComfyUI 插件**：
+当前内置八个**定向的本地 ComfyUI 插件**：
 
 | 插件 | 类型（固定） | 标签 | 模型 / 工作流 |
 | --- | --- | --- | --- |
@@ -15,6 +15,7 @@
 | **扩图 Qwen-Image** (`qwen-image-2.1-outpaint`) | `local-comfyui`（本地 ComfyUI） | 扩图、外扩 | [PrunaAI/P-Q-Image-2.1-Outpaint](https://huggingface.co/PrunaAI/P-Q-Image-2.1-Outpaint) 的 6 步 fast LoRA + Qwen-Image 2.1 + 6 步蒸馏；17 节点；画布上橙色扩图框（拖拽/缩放/可到画布外）+ 右侧栏配置 |
 | **文生图 Qwen-Image** (`qwen-image-2.1-text-to-image`) | `local-comfyui`（本地 ComfyUI） | 文生图 | Qwen-Image 2.1 文生图 + 6 步蒸馏 LoRA；14 节点 T2I；1K/2K/3K、常用比例或等于画布；**未选择图片/选择图片都在「插件」列表显示入口卡片**，点击在右侧栏进入细节 |
 | **真实照片修复 RealRestorer** (`realrestorer`) | `local-comfyui`（本地 ComfyUI） | 去模糊、去反光、老照片修复、降噪 | [RealRestorer/RealRestorer](https://huggingface.co/RealRestorer/RealRestorer) 12B 真实世界图像修复模型（Step1X-Edit / Qwen2.5-VL 底座）+ 社区 [ComfyUI-RealRestorer](https://github.com/yfyang007/ComfyUI-RealRestorer) 节点；4 节点 28 步；**无需遮罩**；选中图片后右侧栏提供快捷任务（去模糊 / 去反光 / 老照片修复 / 降噪） |
+| **抠图 Qwen-Image** (`qwen-image-2.1-matting`) | `local-comfyui`（本地 ComfyUI） | 抠图、透明背景、主体提取、Qwen-Image 2.1 | Qwen-Image 2.1 **原生 RGBA 透明通道**（4 通道 VAE + SaveImageAdvanced）；9 节点官方背景移除路径、25 步；**不涂抹＝自动抠图，涂抹整个主体＝红轮廓只保留主体**；结果带真实 alpha，可直接叠放 |
 
 > 插件是具体的模型/工作流工具，而不是「去水印」这种功能名。界面按**插件名**展示入口，不再有「一个去水印功能 + 三种类型切换」的下拉。`去水印` 是插件的 tag（能力标签）。
 
@@ -76,7 +77,7 @@ pnpm build     # 构建并打包（electron-builder）
   - `openai-images`（默认）：`POST {base}/v1/images/edits`（multipart）。
   - `openai-chat`：`POST /v1/chat/completions`（多模态输入，从响应中提取图片）。
   - 能力 tag：`remove_watermark` / `image_edit` / `matting` / `draw` 等。
-- **ComfyUI 连接（远程 / 其他）**：供 `comfyui` 类型插件使用的远程/局域网/Comfy Cloud 等 ComfyUI HTTP API；可填写地址、API Key、默认 Checkpoint，并可测试连接。当前七个内置插件都是本地类型，不使用此项。
+- **ComfyUI 连接（远程 / 其他）**：供 `comfyui` 类型插件使用的远程/局域网/Comfy Cloud 等 ComfyUI HTTP API；可填写地址、API Key、默认 Checkpoint，并可测试连接。当前八个内置插件都是本地类型，不使用此项。
 - 配置/密钥仅保存在本机数据目录。大模型「测试配置」只检查字段完整、不发起计费请求；ComfyUI「测试连接」会真实访问 `/system_stats`。**测试使用当前表单草稿（未保存也可测试）**；插件执行与安装使用已保存配置，修改后请先保存。
 
 ### 2. 本地 ComfyUI
@@ -90,17 +91,17 @@ pnpm build     # 构建并打包（electron-builder）
 
 ### 3. 插件配置
 
-- 插件列表：按类型筛选（只显示实际存在的类型；当前为「全部 7」「本地 ComfyUI 7」）；每个插件固定一种类型。当前有「物体移除 Qwen-Image」（去水印）、「局部重绘 SD 1.5」（去水印、轻量）、「局部重绘 FLUX.1」（去水印、局部重绘、擦除）、「提示词修图 Qwen-Image」（提示词修图、图像编辑）、「扩图 Qwen-Image」（扩图、外扩）、「文生图 Qwen-Image」（文生图）、「真实照片修复 RealRestorer」（去模糊、去反光、老照片修复、降噪）。
+- 插件列表：按类型筛选（只显示实际存在的类型；当前为「全部 8」「本地 ComfyUI 8」）；每个插件固定一种类型。当前有「物体移除 Qwen-Image」（去水印）、「局部重绘 SD 1.5」（去水印、轻量）、「局部重绘 FLUX.1」（去水印、局部重绘、擦除）、「提示词修图 Qwen-Image」（提示词修图、图像编辑）、「扩图 Qwen-Image」（扩图、外扩）、「文生图 Qwen-Image」（文生图）、「真实照片修复 RealRestorer」（去模糊、去反光、老照片修复、降噪）、「抠图 Qwen-Image」（抠图、透明背景、主体提取）。
 - 每张插件卡片展示：名称/版本、类型 tag、能力（去水印）、**与宿主版本兼容范围**、**安装/就绪状态**、**启用开关或安装按钮**、后端摘要、模型文件摘要、详细配置入口。列表顶部的类型/保存说明副标题与「插件从 plugins/ 自动发现」提示条不再显示。
 - **未安装插件的入口**：列表中不显示启用开关，改为显示「**安装**」按钮；点击后打开该插件详细配置，并自动滚动到「插件安装检查」（自动检测缺失项），可继续确认下载安装。详情页头部同样暂不显示启用开关（显示「安装完成后可启用」）；安装完成且列表刷新后，列表与详情自动恢复「启用」开关。
 - 状态优先级：`版本不兼容 > 已禁用 > 待安装/未配置 > 已就绪`；模型/工作流缺失时显示「待安装」。
 - **启用/禁用**：修改写入 `pluginSettings[id].enabled`，点击底部保存后生效；禁用插件不会出现在执行入口，宿主也会拒绝运行。
-- **版本兼容**：由 `manifest.engines` 与宿主版本计算；不兼容插件仍列在列表中并展示原因，但不能启用或运行。当前七个插件都声明 `>=0.1.0 <0.2.0`、`pluginApi: 1`。
+- **版本兼容**：由 `manifest.engines` 与宿主版本计算；不兼容插件仍列在列表中并展示原因，但不能启用或运行。当前八个插件都声明 `>=0.1.0 <0.2.0`、`pluginApi: 1`。
 - **详细配置**：
   - 版本兼容性（当前宿主/支持范围/插件 API）；
   - **安装信息**：模型文件（名称、大小、放置位置、说明）、安装方式、说明、当前就绪摘要；
   - **插件安装检查**：检查模型与工作流是否齐全 → 缺少则确认下载 → 下载/校验/复制并显示进度（详见下文）；
-  - **配置**：Qwen 物体移除插件为提示词、画笔默认大小（6 步固定，不显示高级参数）；SD 1.5 插件为提示词、负向提示词、Steps/CFG/Denoise、画笔默认大小（Checkpoint 固定，不显示 Checkpoint 覆盖）；FLUX 插件为提示词、画笔默认大小（官方 fill 参数固定，不显示高级参数）；提示词修图插件为提示词（无遮罩、6 步固定）；扩图插件通过画布橙色扩图框 + 右侧栏配置使用；文生图插件点击「插件」列表入口后，在右侧栏细节中使用（提示词、1K/2K/3K、比例/等于画布）；真实照片修复 RealRestorer 为提示词 + 快捷任务（去模糊 / 去反光 / 老照片修复 / 降噪；无遮罩、28 步固定、不显示高级参数）。结果一律按原图尺寸回贴（界面不再提供「将结果缩回原图尺寸」开关）。
+  - **配置**：Qwen 物体移除插件为提示词、画笔默认大小（6 步固定，不显示高级参数）；SD 1.5 插件为提示词、负向提示词、Steps/CFG/Denoise、画笔默认大小（Checkpoint 固定，不显示 Checkpoint 覆盖）；FLUX 插件为提示词、画笔默认大小（官方 fill 参数固定，不显示高级参数）；提示词修图插件为提示词（无遮罩、6 步固定）；扩图插件通过画布橙色扩图框 + 右侧栏配置使用；文生图插件点击「插件」列表入口后，在右侧栏细节中使用（提示词、1K/2K/3K、比例/等于画布）；真实照片修复 RealRestorer 为提示词 + 快捷任务（去模糊 / 去反光 / 老照片修复 / 降噪；无遮罩、28 步固定、不显示高级参数）；抠图 Qwen-Image 为提示词 + 快捷任务（自动抠图 / 保留人物 / 保留商品 / 保留宠物）+ 可选主体涂抹（官方 RGBA 路径，25 步固定、不显示高级参数）。结果一律按原图尺寸回贴（界面不再提供「将结果缩回原图尺寸」开关）。
   - **Adjust 面板**：画布调整条与右侧栏配置的说明及显示开关。
 
 ---
@@ -115,6 +116,7 @@ pnpm build     # 构建并打包（electron-builder）
 | 插件 | 量化/精度 | 最低显存 | 推荐显存 | 本机 8 GB（RTX 5060 Laptop） |
 | --- | --- | --- | --- | --- |
 | 物体移除 / 提示词修图 / 扩图 / 文生图 Qwen-Image 2.1 | `int8` | 12 GB | 16 GB | 不匹配（insufficient） |
+| 抠图 Qwen-Image 2.1 | `int8` | 12 GB | 16 GB | 不匹配（insufficient） |
 | 局部重绘 SD 1.5 | `fp16` | 4 GB | 6 GB | 匹配（recommended） |
 | 局部重绘 FLUX.1 Fill Dev | `mixed`（bf16 主模型 + FP8 T5） | 16 GB | 24 GB | 不匹配（insufficient） |
 | 真实照片修复 RealRestorer | `bf16` | 24 GB | 40 GB | 不匹配（insufficient；官方未提供更低量化权重） |
@@ -177,10 +179,10 @@ pnpm build     # 构建并打包（electron-builder）
 
 1. **入口按插件名**：
    - 项目列表顶栏的「插件」导入下拉**已完全隐藏**；顶栏保留「插件管理 / 配置 / 刷新 / 新建项目 / 打开图片」。**「打开图片」**紧跟在「新建项目」之后：选择一张图片即可按图片尺寸创建项目、生成初始图层与封面并打开编辑器，效果与把图片拖进项目列表相同。
-   - 编辑器中选中图片图层，右侧栏「插件」下显示各具体插件卡片：物体移除（去水印）、SD 1.5（去水印 / 轻量）、FLUX.1 Fill Dev（去水印 / 局部重绘 / 擦除）、提示词修图（提示词修图 / 图像编辑）、扩图（扩图 / 外扩）、文生图、**真实照片修复 RealRestorer（去模糊 / 去反光 / 老照片修复 / 降噪）**。**未选择图片时也显示「插件」列表中的文生图入口卡片**（需要图片的工具插件不显示）；点击文生图卡片后，右侧栏进入该插件的细节面板（不再把提示词、分辨率、比例等表单直接铺在列表下方）；点击右上角退出图标回到插件列表。
-   - 图片工具中的「抠图」「转矢量」入口**暂时隐藏**（对应代码与流程保留，`EditorInspector.tsx` 顶部开关改回 `true` 即可恢复）。
+   - 编辑器中选中图片图层，右侧栏「插件」下显示各具体插件卡片：物体移除（去水印）、SD 1.5（去水印 / 轻量）、FLUX.1 Fill Dev（去水印 / 局部重绘 / 擦除）、提示词修图（提示词修图 / 图像编辑）、扩图（扩图 / 外扩）、文生图、**真实照片修复 RealRestorer（去模糊 / 去反光 / 老照片修复 / 降噪）**、**抠图 Qwen-Image（抠图 / 透明背景 / 主体提取）**。**未选择图片时也显示「插件」列表中的文生图入口卡片**（需要图片的工具插件不显示）；点击文生图卡片后，右侧栏进入该插件的细节面板（不再把提示词、分辨率、比例等表单直接铺在列表下方）；点击右上角退出图标回到插件列表。
+   - 图片工具中的旧「AI 抠图」（仅 LLM API）与「转矢量」入口**暂时隐藏**（对应代码与流程保留，`EditorInspector.tsx` 顶部开关改回 `true` 即可恢复）；新的**抠图 Qwen-Image** 在「插件」列表中，不需要恢复旧入口。
    - 不再存在「去水印」分组下拉，也没有「大模型 / ComfyUI / 本地 ComfyUI」三种类型切换。
-2. 进入**调整模式**：需要遮罩/笔刷的插件（物体移除、SD、FLUX）在画布底部显示调整条（笔刷大小、清除遮罩、开始处理、应用结果/取消结果、退出调整）；**提示词修图与真实照片修复 RealRestorer 没有遮罩、只有一个开始按钮，因此不显示底部调整条**，开始处理/重新处理、应用结果、取消结果直接在右侧栏顶部操作。右侧栏是本次调整配置（提示词、本地 ComfyUI 摘要与运行操作）；不再显示「将结果缩回原图尺寸」开关，也不再显示「此插件不使用遮罩…」「配置在右侧栏仅用于本次调整…」等说明文字。
+2. 进入**调整模式**：需要/可选遮罩或笔刷的插件（物体移除、SD、FLUX、抠图）在画布底部显示调整条（笔刷大小、清除遮罩、开始处理、应用结果/取消结果、退出调整）；**提示词修图与真实照片修复 RealRestorer 没有遮罩、只有一个开始按钮，因此不显示底部调整条**，开始处理/重新处理、应用结果、取消结果直接在右侧栏顶部操作。右侧栏是本次调整配置（提示词、本地 ComfyUI 摘要与运行操作）；不再显示「将结果缩回原图尺寸」开关，也不再显示「此插件不使用遮罩…」「配置在右侧栏仅用于本次调整…」等说明文字。
 3. **提示词引导**：默认提示词为 `Remove the watermark or unwanted object from the image and reconstruct the background naturally. Keep all other details and textures unchanged.`。请**具体描述要移除的那个对象**（例如 `Remove the watermark at the bottom right.`、`Remove the man on the left.`），**不要**宽泛地列举「watermark, text, logo, or unwanted object」——该 LoRA 主要依据「红框 + 提示词」判断移除范围，提示词过宽时会把画面里其他装饰、Logo、文字（实测如指甲上的金色花纹/亮片）也当成移除目标。
 4. **遮罩（可选）**：
    - 不涂抹也能仅凭提示词移除；
@@ -305,10 +307,25 @@ pnpm build     # 构建并打包（electron-builder）
   - 安装后需重启 ComfyUI 加载自定义节点；安装器不启动/不重启 ComfyUI。
 - **许可**：代码 Apache-2.0；**RealRestorer 模型与基准资产仅限非商业学术研究**（non-commercial academic research only），底模 Step1X-Edit / Qwen2.5-VL 遵循各自原始许可。使用/分发前请阅读原仓库许可。
 
+## 插件：抠图 Qwen-Image
+
+- `qwen-image-2.1-matting`（order 8，capability `matting`，tags：**抠图、透明背景、主体提取、Qwen-Image 2.1**）：基于 Qwen-Image 2.1 **原生 RGBA 透明通道**的抠图插件。Qwen-Image 2.1 的 VAE 解码出 4 通道，官方背景移除工作流直接生成带真实 alpha 的透明 PNG，无需先出图再跑外部抠图模型。来源：[Qwen/Qwen-Image-2.1](https://huggingface.co/Qwen/Qwen-Image-2.1)、[Comfy-Org/Qwen-Image-2.1](https://huggingface.co/Comfy-Org/Qwen-Image-2.1)、[官方背景移除工作流](https://github.com/Comfy-Org/workflow_templates/blob/main/templates/image_qwen_image_2_1_background_removal.json)、[官方教程](https://docs.comfy.org/tutorials/image/qwen/qwen-image-2-1)。许可：Qwen RESEARCH LICENSE AGREEMENT。
+- **入口与交互**：选中图片图层 → 右侧栏「插件」→「抠图 Qwen-Image」。`maskRequiredFor: []` + `maskOutline`：画布底部显示调整条（笔刷大小 / 清除遮罩 / 开始处理 / 应用结果 / 退出），**遮罩可选**；`ui.hideAdvancedParams: true`，右侧栏只显示提示词、快捷任务与运行操作。`ui.promptPresets`：自动抠图（官方 `Remove the background, and output a PNG image`）、保留人物、保留商品、保留宠物；默认提示词为官方句。
+- **两种用法（同一工作流、同一套共享模型）**：
+  - **自动抠图（不涂抹）**：直接运行；Qwen-Image 2.1 根据原图与提示词原生移除背景并生成 alpha，等价于自动主体提取/分割，**不需要 BiRefNet / RMBG / SAM 等额外分割模型**，也不增加模型下载。
+  - **涂抹识别主体**：先在画布上**覆盖涂抹整个主体**（不是只点一小笔），宿主 `maskOutline` 把遮罩画成主体外缘的**红色轮廓**，并追加 `Keep only the subject outlined in red and remove everything else, including the background.` 与 `Remove the red outline as well and output a PNG image with a transparent background.`；随后带红轮廓的引导图作为 `images.image_1` 送入同一模型，只保留红框内主体。遮罩不进入 `{{mask_name}}`、不上传为 mask 文件；可清除后重涂，也可与「保留人物 / 保留商品 / 保留宠物」或自定义提示词同时使用。
+  - **为什么这样选**：Qwen-Image 2.1 自身同时具备「原生 RGBA 生成」与「涂抹/红框区域引导」能力，自动模式已能覆盖大多数主体的分割式抠图；涂抹模式补足多人/多物体/主体不明确时的可控性。额外接一个分割模型只会增加数 GB 下载、自定义节点与第二套失败面，因此不采用。
+- **工作流**（9 节点，`workflows/qwen-image-2.1-matting.api.json`，对齐官方背景移除模板并展开官方子图，无需自定义节点）：`UNETLoader(INT8 扩散) + CLIPLoader(Qwen3-VL 8B INT8) + VAELoader(bf16 RGBA VAE) → QwenImage21Cache → LoadImage({{image_name}}) → TextEncodeQwenImage21(images.image_1, resolution=0, prompt/negative_prompt) → KSampler(euler / simple / 25 步 / cfg 1 / denoise 1.0 / seed) → VAEDecode → SaveImageAdvanced(filename_prefix=moguya_qwen_matting, png 8-bit sRGB, format.channels="RGBA (4 channels)")`。
+- **默认参数**：`steps 25`、`cfg 1`、`denoise 1`、`seed 42`、`preserveSize: true`、`brushSize: 80`、`timeoutMs: 1200000`（20 分钟）；`resolution=0` 保持输入尺寸（不额外缩放，超大图更慢/更占显存）。与 6 步提示词修图不同：本插件使用官方背景移除 25 步路径，**不使用 6 步蒸馏 LoRA**。
+- **RGBA 保真**：ComfyUI 结果 PNG 的 alpha 经宿主 `imageToPng` / `finalizePluginResult`（sharp 转 PNG、必要时按原尺寸 resize，不 flatten）保留；插件 `providerMeta` 返回 `outputChannels: 'RGBA'`、`mattingMode: 'paint-guided' | 'auto'`。透明区域在编辑器中透出画布/下方图层；导出 PNG 保留透明，导出 JPEG 会丢失 alpha。
+- **安装**（4 项）：3 个与其它 Qwen 插件完全相同的共享模型（INT8 扩散约 6.76 GiB、INT8 Qwen3-VL 8B 约 8.71 GiB、RGBA VAE 约 644 MiB）+ 1 个工作流；已安装过任一 Qwen 插件通常只缺工作流。**ComfyUI 需包含 Qwen-Image 2.1 原生 RGBA VAE 与内置 `SaveImageAdvanced`**：本机 ComfyUI 0.37.0 已实测可保存 4 通道 RGBA；过旧版本可能缺节点或丢失 alpha。无需自定义节点。
+- **显存**：`int8`，最低 12 GB / 推荐 16 GB；本机 8 GB 为 `insufficient`，安装前必须确认（UI 勾选 / MCP `acknowledgeHardwareWarning:true`）；8 GB 没有更低量化版本。复杂发丝/半透明材质/遮挡边缘仍可能有瑕疵——抠图是生成式重绘而非确定性 mask；需要精确保留时优先涂抹主体并写清保留对象。详细说明见 [plugins/qwen-image-2.1-matting/README.md](./plugins/qwen-image-2.1-matting/README.md)。
+- **本机真实实测**（ComfyUI 0.37.0，RTX 5060 8 GB，2026-12-25；直接提交同一 9 节点工作流，非 mock）：官方示例红底西兰花 `angry_broccoli.png` + 官方提示词 → **干净透明抠图**（896×1152 RGBA，约 118 秒，背景 alpha≈0/1）；涂抹主体路径（红轮廓 + 追加提示词）同样成功（边缘可能轻微红边）。复杂雪景窗台猫难例：两种提示词都未干净抠出（仅约 0.1%–0.4% 全透明、大量半透明/背景残留）→ 生成式抠图并非可靠分割器，复杂/低对比背景请涂抹整个主体并明确保留对象或改用其它工具。黑底合成与原始文件见 `test-results/realrestorer/07-*.png`（gitignored）。8 GB 虽实测能跑通 1024 级 25 步（约 2 分钟、ComfyUI 自动 offload），硬件指导值仍为最低 12 GB / 推荐 16 GB；更大图/并发可能 OOM，安装前仍按 `insufficient` 确认。
+
 ### 旧能力变化
 
 - 删除旧 3 个 `watermark-removal-*` 插件及其「去水印 · 大模型 API / ComfyUI / 本地 ComfyUI」三类型入口；
-- 保留通用 `llm` / `comfyui` 类型与「通用配置 → 大模型 API / 远程 ComfyUI」配置，供未来定向插件使用；当前七个内置插件都使用本地 ComfyUI；
+- 保留通用 `llm` / `comfyui` 类型与「通用配置 → 大模型 API / 远程 ComfyUI」配置，供未来定向插件使用；当前八个内置插件都使用本地 ComfyUI；
 - 不再有生成式「AI 生成图片」占位，也不再使用旧居中插件弹窗。
 
 ---
@@ -399,6 +416,11 @@ plugins/                              # 插件目录（每个插件独立文件�
     index.mjs                         # 只调用注入的 comfyui provider
     workflows/realrestorer.api.json   # 4 节点 RealRestorerModelLoader + RealRestorerSampler API 工作流
     README.md                         # 模型/节点/许可/显存/安装说明
+  qwen-image-2.1-matting/             # 抠图 Qwen-Image（local-comfyui，tags 抠图、透明背景、主体提取）
+    plugin.json                       # 契约、engines、hardware、maskOutline、promptPresets、install（3 共享模型 + 工作流）
+    index.mjs                         # 调用注入的 comfyui provider；RGBA 抠图
+    workflows/qwen-image-2.1-matting.api.json   # 9 节点官方背景移除 / RGBA 输出工作流（SaveImageAdvanced 4 通道）
+    README.md                         # 两种用法、RGBA 保真、ComfyUI 版本/显存/许可说明
   README.md                           # 插件契约、安装计划、maskOutline、工作流占位符与开发指南
 server/
   hardware.mjs                        # 启动时显卡探测（nvidia-smi / 系统回退 / mock 环境变量）
@@ -474,7 +496,7 @@ pnpm moguya:mcp:stdio  # stdio（DeepSeek Harness 自动拉起；不主动启动
 | 类别 | 工具 |
 | --- | --- |
 | 发现/状态 | `moguya_status`、`moguya_hardware`、`moguya_list_plugins`、`moguya_get_plugin`、`moguya_list_projects`、`moguya_get_project` |
-| 生成/修改图片 | `moguya_import_image`、`moguya_create_image`（默认文生图 Qwen-Image）、`moguya_edit_image`（按 `pluginId` 调用 Qwen 物体移除 / SD 1.5 / FLUX.1 / 提示词修图 / 扩图 / RealRestorer；支持遮罩与 replace/new-layer/new-project） |
+| 生成/修改图片 | `moguya_import_image`、`moguya_create_image`（默认文生图 Qwen-Image）、`moguya_edit_image`（按 `pluginId` 调用 Qwen 物体移除 / SD 1.5 / FLUX.1 / 提示词修图 / 扩图 / RealRestorer / 抠图 Qwen-Image；支持遮罩与 replace/new-layer/new-project） |
 | 项目/打开 | `moguya_get_project`（可返回图片内容块）、`moguya_start_web`、`moguya_open_app`（返回 `http://127.0.0.1:4173/#/image-editor?project=<id>` 深链） |
 | 插件制作/安装 | `moguya_plugin_scaffold`、`moguya_plugin_write_file`、`moguya_plugin_validate`、`moguya_install_plugin`、`moguya_plugin_install_status` |
 
@@ -567,9 +589,9 @@ pnpm test        # Node 内置 node:test；零外网、mock provider / mock HF �
 pnpm test:e2e    # 构建 Web + 真实浏览器端到端（需本机 Chrome/Edge 或 PLAYWRIGHT_CHROMIUM_EXECUTABLE）
 ```
 
-当前 `pnpm test` 共 **160 个用例**（全绿）：除原有插件契约 / 安装器 / Provider / 项目 / HTTP API / RealRestorer 用例外，新增 `tests/hardware.test.mjs`（16：nvidia-smi / CIM / system_profiler 解析、`MOGUYA_HARDWARE_MOCK`/`DISABLE`、量化-显存匹配四态、`publicManifest.hardware`、`listPlugins.hardwareFit`、`startPluginInstall` 显存闸门、`/api/hardware` 与安装 ack）与 `tests/agentGateway.test.mjs`（22：MCP initialize/tools/list/tools/call、16 个工具、项目导入/编辑/文生图与封面、`includeImage`、插件 scaffold/write/validate 沙箱、安装显存闸门与 ack、token/远程拒绝、HTTP + 旧版 SSE + stdio + Web 同源 `/mcp` 挂载）。`tests/realrestorer.test.mjs`/`realrestorerInstall.test.mjs` 覆盖 RealRestorer 30 项真实安装与 4 节点工作流。
+当前 `pnpm test` 共 **169 个用例**（全绿）：`matting` 9（抠图 Qwen-Image：manifest、9 节点 RGBA 工作流、自动/涂抹红轮廓、透明 PNG alpha 保留与 preserveSize、共享模型 + 工作流安装）、`pluginHost` 20、`comfyuiProvider` 30、`llmProvider` 14、`webRuntime` 8、`httpApi` 14、`pluginInstaller` 11、`maskOutline` 4、`comfyuiInstallDir` 3、`realrestorer` 7、`realrestorerInstall` 11、`hardware` 16（nvidia-smi / CIM / system_profiler 解析、`MOGUYA_HARDWARE_MOCK`/`DISABLE`、量化-显存匹配四态、`publicManifest.hardware`、`listPlugins.hardwareFit`、`startPluginInstall` 显存闸门、`/api/hardware` 与安装 ack）、`agentGateway` 22（MCP initialize/tools/list/tools/call、16 个工具、项目导入/编辑/文生图与封面、`includeImage`、插件 scaffold/write/validate 沙箱、安装显存闸门与 ack、token/远程拒绝、HTTP + 旧版 SSE + stdio + Web 同源 `/mcp` 挂载）。`tests/realrestorer.test.mjs`/`realrestorerInstall.test.mjs` 覆盖 RealRestorer 30 项真实安装与 4 节点工作流。
 
-E2E 为了快速验证：临时复制七个插件并把模型/自定义节点文件替换为很小的假文件（共享模型按 `model.path` 生成同一份假文件，保证 size/SHA 一致；RealRestorer 的 9 个节点文件 URL 也改写到本地 mock 源，不访问 raw.githubusercontent / jsDelivr），经本地 mock 下载源（`MOGUYA_HF_ENDPOINT`）真实走完安装检查 → 确认 → 下载/SHA 校验 → 工作流复制 → 已安装；再经 mock ComfyUI 验证 Qwen 6 步（无遮罩/有遮罩红轮廓）、SD 1.5 Inpainting 9 节点（必须遮罩、固定 Checkpoint）、FLUX.1 Fill Dev 14 节点（必须遮罩、ObjectRemoval LoRA、官方 fill 参数）、提示词修图 16 节点（无遮罩；底部无调整条、侧栏运行/应用、无说明/无 preserveSize 开关）、扩图 17 节点（Outpaint LoRA + 灰底合成画布/Scene 指令；画布橙色扩图框可拖拽/缩放/移到画布外，隐藏普通选择框，右侧栏配置与扩图到画布/向外扩 20%，结果图层/画布扩展/原图层平移）、文生图 14 节点（EmptyLatentImage 1024×576 + 1×1 占位图）工作流；还覆盖顶栏鼠标/手形 segment、手形拖拽平移、中键临时平移释放恢复、安装目录无效/有效校验、打开图片、七插件安装门槛、**真实照片修复 RealRestorer**（卡片 4 个 tag、侧栏 4 个快捷任务回填提示词、无底部调整条、安装弹窗缺 30 项/自定义节点 `nodes.py`）、**本地显卡**（首页/项目列表**不显示** `project-hardware-status` 状态条；配置中心本地显卡面板/刷新/7 插件适配表；插件列表与详情硬件徽标；安装确认弹窗在 8GB 下显存不足需勾选确认，RealRestorer 未勾选时禁用、勾选后可点；SD 1.5 匹配无需确认；截图 `test-results/e2e/02c-settings-hardware-panel.png`、`36c-realrestorer-hardware-warning.png`）、文生图入口卡片（未选图片/选图片）→ 点击进入右侧栏细节 → 1K/2K/3K/比例/等于画布 → 生成 → 退出回列表、新图层与画布扩展、自动保存/立即返回/重开恢复、项目封面自动更新、模型缺失时的安装入口、Web 导出真实下载与提示。详见 [tests/README.md](./tests/README.md) 与 `test-results/e2e/`。
+E2E 为了快速验证：临时复制八个插件并把模型/自定义节点文件替换为很小的假文件（共享模型按 `model.path` 生成同一份假文件，保证 size/SHA 一致；RealRestorer 的 9 个节点文件 URL 也改写到本地 mock 源，不访问 raw.githubusercontent / jsDelivr），经本地 mock 下载源（`MOGUYA_HF_ENDPOINT`）真实走完安装检查 → 确认 → 下载/SHA 校验 → 工作流复制 → 已安装；再经 mock ComfyUI 验证 Qwen 6 步（无遮罩/有遮罩红轮廓）、SD 1.5 Inpainting 9 节点（必须遮罩、固定 Checkpoint）、FLUX.1 Fill Dev 14 节点（必须遮罩、ObjectRemoval LoRA、官方 fill 参数）、提示词修图 16 节点（无遮罩；底部无调整条、侧栏运行/应用、无说明/无 preserveSize 开关）、扩图 17 节点（Outpaint LoRA + 灰底合成画布/Scene 指令；画布橙色扩图框可拖拽/缩放/移到画布外，隐藏普通选择框，右侧栏配置与扩图到画布/向外扩 20%，结果图层/画布扩展/原图层平移）、文生图 14 节点（EmptyLatentImage 1024×576 + 1×1 占位图）、抠图 9 节点（自动 / 涂抹红轮廓、SaveImageAdvanced RGBA 输出）工作流；还覆盖顶栏鼠标/手形 segment、手形拖拽平移、中键临时平移释放恢复、安装目录无效/有效校验、打开图片、八插件安装门槛、**真实照片修复 RealRestorer**（卡片 4 个 tag、侧栏 4 个快捷任务回填提示词、无底部调整条、安装弹窗缺 30 项/自定义节点 `nodes.py`）、**抠图 Qwen-Image**（卡片 4 个 tag → 共享模型复用、只缺 1 个 RGBA 工作流（8 GB 需勾选显存确认）→ 安装成功 `items=4`/工作流落盘 → 遮罩可选笔刷 + 4 个快捷任务 → 自动抠图（官方提示词、上传原图无红轮廓、9 节点 RGBA）→ 结果保存后仍带 alpha/透明像素且 800×600 回贴 → 涂抹主体（红轮廓上传、提示词追加、RGBA 结果）→ 应用与项目封面更新）、**本地显卡**（首页/项目列表**不显示** `project-hardware-status` 状态条；配置中心本地显卡面板/刷新/8 插件适配表；插件列表与详情硬件徽标；安装确认弹窗在 8GB 下显存不足需勾选确认，RealRestorer / 抠图未勾选时禁用、勾选后可点；SD 1.5 匹配无需确认；截图 `test-results/e2e/02c-settings-hardware-panel.png`、`36c-realrestorer-hardware-warning.png`、`36e-matting-install-gate.png`–`36m-matting-paint-applied.png`）、文生图入口卡片（未选图片/选图片）→ 点击进入右侧栏细节 → 1K/2K/3K/比例/等于画布 → 生成 → 退出回列表、新图层与画布扩展、自动保存/立即返回/重开恢复、项目封面自动更新、模型缺失时的安装入口、Web 导出真实下载与提示。详见 [tests/README.md](./tests/README.md) 与 `test-results/e2e/`。
 
 ## 安全提示
 

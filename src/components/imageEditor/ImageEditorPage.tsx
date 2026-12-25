@@ -4277,6 +4277,7 @@ export const ImageEditorPage: React.FC = () => {
                   hasMask={pluginHasMask}
                   requiresMask={pluginRequiresMask}
                   maskSupported={pluginSupportsMask}
+                  optionalMaskHint={activePlugin.adjustPanel?.canvas?.description}
                   busy={pluginBusy}
                   resultReady={!!pluginResultUrl}
                   installBlocked={pluginInstallBlocked}

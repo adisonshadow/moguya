@@ -33,13 +33,18 @@ export const REALRESTORER_PLUGIN_ID = 'realrestorer';
 export const REALRESTORER_PLUGIN_DIR = path.join(PLUGINS_ROOT, REALRESTORER_PLUGIN_ID);
 /** RealRestorer 的展示名（真实 plugins/realrestorer/plugin.json 的 name）。 */
 export const REALRESTORER_PLUGIN_NAME = '真实照片修复 RealRestorer';
+export const MATTING_PLUGIN_ID = 'qwen-image-2.1-matting';
+export const MATTING_PLUGIN_DIR = path.join(PLUGINS_ROOT, MATTING_PLUGIN_ID);
+/** 抠图插件的展示名（真实 plugins/qwen-image-2.1-matting/plugin.json 的 name）。 */
+export const MATTING_PLUGIN_NAME = '抠图 Qwen-Image';
 /** 文生图插件的短别名（与测试内常用简称一致）。 */
 export const T2I_PLUGIN_ID = TEXT_TO_IMAGE_PLUGIN_ID;
 export const T2I_PLUGIN_DIR = TEXT_TO_IMAGE_PLUGIN_DIR;
 /**
- * 七个真实插件按 manifest.order 排序：
+ * 八个真实插件按 manifest.order 排序：
  * Qwen order 1、SD 1.5 order 2、FLUX.1 Fill Dev order 3、
- * 提示词修图 order 4、扩图 order 5、提示词画图 order 6、真实照片修复 RealRestorer order 7。
+ * 提示词修图 order 4、扩图 order 5、提示词画图 order 6、真实照片修复 RealRestorer order 7、
+ * 抠图 Qwen-Image order 8。
  */
 export const REAL_PLUGIN_IDS = [
   REAL_PLUGIN_ID,
@@ -49,6 +54,7 @@ export const REAL_PLUGIN_IDS = [
   OUTPAINT_PLUGIN_ID,
   TEXT_TO_IMAGE_PLUGIN_ID,
   REALRESTORER_PLUGIN_ID,
+  MATTING_PLUGIN_ID,
 ];
 
 /** 插件宿主 / HTTP API 会向 console 打印警告；测试里静音以免噪音。 */
@@ -87,6 +93,40 @@ export async function makeImageBuffer({
   else if (format === 'webp') pipeline = pipeline.webp();
   else pipeline = pipeline.png();
   return pipeline.toBuffer();
+}
+
+/**
+ * 生成带真实透明像素的 RGBA PNG（默认 64x48：左侧 75% 为纯色不透明，右侧 25% 全透明）。
+ * 用于验证 Qwen-Image 2.1 抠图输出的 alpha 在宿主 finalizePluginResult / preserveSize 缩放后仍保留。
+ */
+export async function makeTransparentImageBuffer({
+  width = 64,
+  height = 48,
+  color = '#e04466',
+  transparentFrom = 0.75,
+} = {}) {
+  const hex = /^#?([0-9a-f]{6})$/i.exec(String(color || ''));
+  const rgb = hex
+    ? [
+        parseInt(hex[1].slice(0, 2), 16),
+        parseInt(hex[1].slice(2, 4), 16),
+        parseInt(hex[1].slice(4, 6), 16),
+      ]
+    : [224, 68, 102];
+  const cut = Math.max(0, Math.min(width, Math.floor(width * transparentFrom)));
+  const data = Buffer.alloc(width * height * 4, 0);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const p = (y * width + x) * 4;
+      if (x < cut) {
+        data[p] = rgb[0];
+        data[p + 1] = rgb[1];
+        data[p + 2] = rgb[2];
+        data[p + 3] = 255;
+      }
+    }
+  }
+  return sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
 }
 
 /** 生成不可压缩的随机噪点 PNG（远大于 64KB 的内联阈值，用于验证大图抽离为 asset 引用）。 */
@@ -405,13 +445,21 @@ export async function createRealRestorerPluginFixture({
   return createRealPluginFixture({ ...options, id: REALRESTORER_PLUGIN_ID, tmpPrefix });
 }
 
+/** 抠图 Qwen-Image fixture：3 个共享模型（与其它 Qwen 插件同路径）+ 1 个工作流（共 4 项）。 */
+export async function createMattingPluginFixture({
+  tmpPrefix = 'moguya-matting-fixture-',
+  ...options
+} = {}) {
+  return createRealPluginFixture({ ...options, id: MATTING_PLUGIN_ID, tmpPrefix });
+}
+
 /**
- * 同时复制 7 个真实插件到同一个临时 pluginsRoot / installDir（用于真实插件列表为 7 的场景）。
+ * 同时复制 8 个真实插件到同一个临时 pluginsRoot / installDir（用于真实插件列表为 8 的场景）。
  * 返回 { tmp, pluginsRoot, installDir, plugins: { [id]: { id, pluginDir, manifest, modelFiles, nodeFiles } },
- *        qwen, sd15, flux, promptEdit, outpaint, textToImage, realrestorer, cleanup() }；
+ *        qwen, sd15, flux, promptEdit, outpaint, textToImage, realrestorer, matting, cleanup() }；
  * 为兼容旧 Qwen fixture 用法，顶层同时带 Qwen 的 id / pluginDir / manifest / modelFiles。
  *
- * 共享模型路径：Qwen 物体移除 / 提示词修图 / 扩图 / 提示词画图使用同一组路径。shrinkInstallModels
+ * 共享模型路径：Qwen 物体移除 / 提示词修图 / 扩图 / 提示词画图 / 抠图使用同一组路径（抠图只用基础 3 个，无 LoRA）。shrinkInstallModels
  * 按 path 生成同一份假内容，因此各 manifest 的 sizeBytes/sha256 一致；seed 时对共享路径只写一次。
  * RealRestorer 的模型与自定义节点文件都是独有路径，单独写入。
  */
@@ -473,6 +521,7 @@ export async function createRealPluginsFixture({
     const outpaint = plugins[OUTPAINT_PLUGIN_ID] || null;
     const textToImage = plugins[TEXT_TO_IMAGE_PLUGIN_ID] || null;
     const realrestorer = plugins[REALRESTORER_PLUGIN_ID] || null;
+    const matting = plugins[MATTING_PLUGIN_ID] || null;
     return {
       tmp,
       pluginsRoot,
@@ -485,6 +534,7 @@ export async function createRealPluginsFixture({
       outpaint,
       textToImage,
       realrestorer,
+      matting,
       t2i: textToImage,
       ...(qwen
         ? {
@@ -792,7 +842,7 @@ async function parseMultipart(req) {
  * @param {any} [options.systemStatsBody]
  */
 export async function startMockComfyUi(options = {}) {
-  const outputImage =
+  const initialOutputImage =
     options.outputImage || (await makeImageBuffer({ width: 64, height: 48, color: '#e04466' }));
   const outputImages = options.outputImages || [
     { filename: 'mock-output.png', subfolder: '', type: 'output' },
@@ -828,6 +878,7 @@ export async function startMockComfyUi(options = {}) {
 
   const state = {
     baseUrl: '',
+    outputImage: initialOutputImage,
     requests: [],
     uploads: [],
     promptCalls: [],
@@ -938,7 +989,7 @@ export async function startMockComfyUi(options = {}) {
         sendJson(res, options.viewStatus, { error: 'mock view failed' });
         return;
       }
-      sendRaw(res, 200, outputImage, 'image/png');
+      sendRaw(res, 200, state.outputImage, 'image/png');
       return;
     }
 
@@ -988,7 +1039,14 @@ export async function startMockComfyUi(options = {}) {
   return {
     ...info,
     state,
-    outputImage,
+    get outputImage() {
+      return state.outputImage;
+    },
+    /** 运行中替换 /view 返回的图片（E2E 需要在同一 mock 上切换到 RGBA 透明输出时使用）。 */
+    setOutputImage(buffer) {
+      if (!Buffer.isBuffer(buffer)) throw new Error('setOutputImage 需要 Buffer');
+      state.outputImage = buffer;
+    },
     outputImages,
     checkpoints,
     /** 返回已记录的上传文件名（便于断言工作流占位符）。 */

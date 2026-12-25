@@ -5,7 +5,7 @@
  *   - nvidia-smi / Windows CIM / macOS system_profiler 解析；快照归一与启动摘要
  *   - MOGUYA_HARDWARE_MOCK / MOGUYA_HARDWARE_DISABLE 与缓存 / resetHardwareCache
  *   - evaluateHardwareFit：recommended / tight / insufficient / unknown（无显卡、显存未知、未声明）
- *   - 7 个真实插件 manifest.hardware 声明；publicManifest.hardware 归一化；listPlugins 仅传入 hardware 时附加 hardwareFit
+ *   - 8 个真实插件 manifest.hardware 声明；publicManifest.hardware 归一化；listPlugins 仅传入 hardware 时附加 hardwareFit
  *   - startPluginInstall 显存闸门：不足无确认 → 拦截且不创建任务/不下载；确认 true → 启动；
  *     推荐显存或未传 hardware → 照常启动；已安装后不重复拦截
  *   - HTTP：GET /api/hardware、POST /api/hardware/refresh、health.hardware、/api/plugins hardwareFit、
@@ -50,6 +50,7 @@ import {
   PROMPT_EDIT_PLUGIN_ID,
   OUTPAINT_PLUGIN_ID,
   TEXT_TO_IMAGE_PLUGIN_ID,
+  MATTING_PLUGIN_ID,
   clearMoguyaEnv,
   cleanupTempDir,
   createQwenPluginFixture,
@@ -69,6 +70,7 @@ const ALL_PLUGIN_IDS = [
   OUTPAINT_PLUGIN_ID,
   TEXT_TO_IMAGE_PLUGIN_ID,
   REALRESTORER_PLUGIN_ID,
+  MATTING_PLUGIN_ID,
 ];
 const EXPECTED_HARDWARE = {
   [REAL_PLUGIN_ID]: { quantization: 'int8', min: 12, rec: 16, labelIncludes: 'INT8' },
@@ -92,6 +94,12 @@ const EXPECTED_HARDWARE = {
     min: 24,
     rec: 40,
     label: 'bf16（12B 主模型 + Qwen2.5-VL 文本编码器）',
+  },
+  [MATTING_PLUGIN_ID]: {
+    quantization: 'int8',
+    min: 12,
+    rec: 16,
+    label: 'INT8（Qwen-Image 2.1 扩散 + Qwen3-VL 8B INT8）',
   },
 };
 
@@ -466,10 +474,10 @@ test('evaluateHardwareFit：recommended / tight / insufficient / unknown（无�
 });
 
 // ---------------------------------------------------------------------------
-// 7 个真实插件 manifest 与 listPlugins
+// 8 个真实插件 manifest 与 listPlugins
 // ---------------------------------------------------------------------------
 
-test('全部 7 个插件 plugin.json 声明合法 hardware（固定量化/显存/说明），不改变安装计划与工作流', async () => {
+test('全部 8 个插件 plugin.json 声明合法 hardware（固定量化/显存/说明），不改变安装计划与工作流', async () => {
   const byId = {};
   for (const id of ALL_PLUGIN_IDS) {
     const manifest = JSON.parse(await fs.readFile(path.join(PLUGINS_ROOT, id, 'plugin.json'), 'utf8'));
@@ -496,11 +504,14 @@ test('全部 7 个插件 plugin.json 声明合法 hardware（固定量化/显存
   assert.match(byId[REALRESTORER_PLUGIN_ID].hardware.notes, /不提供更低量化/);
   assert.match(byId[FLUX_PLUGIN_ID].hardware.notes, /FP8/);
   assert.match(byId[SD15_PLUGIN_ID].hardware.notes, /轻量/);
+  assert.match(byId[MATTING_PLUGIN_ID].hardware.notes, /12 GB/);
+  assert.match(byId[MATTING_PLUGIN_ID].hardware.notes, /16 GB/);
+  assert.match(byId[MATTING_PLUGIN_ID].hardware.notes, /RGBA|透明/);
 });
 
 test('listPlugins：publicManifest 暴露归一化 hardware（不含 dir/entryPath）；不传 hardware 时绝不附加 hardwareFit', async () => {
   const list = await listPlugins({ pluginsRoot: PLUGINS_ROOT, log: quietLog });
-  assert.equal(list.length, 7);
+  assert.equal(list.length, 8);
   assert.deepEqual(
     list.map((p) => p.id),
     ALL_PLUGIN_IDS,
@@ -523,7 +534,7 @@ test('listPlugins：publicManifest 暴露归一化 hardware（不含 dir/entryPa
   }
 });
 
-test('listPlugins({hardware})：8 GB → Qwen/FLUX/RealRestorer insufficient、SD recommended；14 GB → Qwen tight；24/40 GB → 推荐并立即满足', async () => {
+test('listPlugins({hardware})：8 GB → Qwen/FLUX/RealRestorer/抠图 insufficient、SD recommended；14 GB → Qwen/抠图 tight；24/40 GB → 推荐并立即满足', async () => {
   const gb8 = await listPlugins({
     pluginsRoot: PLUGINS_ROOT,
     hardware: snapshotWithVram(8, 'RTX 5060 Laptop'),
@@ -538,6 +549,7 @@ test('listPlugins({hardware})：8 GB → Qwen/FLUX/RealRestorer insufficient、S
     TEXT_TO_IMAGE_PLUGIN_ID,
     FLUX_PLUGIN_ID,
     REALRESTORER_PLUGIN_ID,
+    MATTING_PLUGIN_ID,
   ]) {
     assert.equal(fit8[id].status, 'insufficient', `${id} 在 8 GB 下应显存不足`);
     assert.equal(fit8[id].requiredAck, true, `${id} 应要求确认`);
@@ -549,8 +561,12 @@ test('listPlugins({hardware})：8 GB → Qwen/FLUX/RealRestorer insufficient、S
   assert.equal(fit8[REALRESTORER_PLUGIN_ID].minVramGb, 24);
   assert.match(fit8[REALRESTORER_PLUGIN_ID].message, /最低要求 24 GB/);
   assert.match(fit8[REALRESTORER_PLUGIN_ID].message, /推荐 40 GB/);
+  assert.equal(fit8[MATTING_PLUGIN_ID].minVramGb, 12);
+  assert.equal(fit8[MATTING_PLUGIN_ID].recommendedVramGb, 16);
+  assert.match(fit8[MATTING_PLUGIN_ID].message, /最低要求 12 GB/);
+  assert.match(fit8[MATTING_PLUGIN_ID].message, /推荐 16 GB/);
 
-  // 14 GB：Qwen（12/16）tight，FLUX（16/24）不足，RealRestorer（24/40）不足，SD 推荐
+  // 14 GB：Qwen 系列（12/16，含抠图）tight，FLUX（16/24）不足，RealRestorer（24/40）不足，SD 推荐
   const fit14 = Object.fromEntries(
     (
       await listPlugins({
@@ -562,6 +578,8 @@ test('listPlugins({hardware})：8 GB → Qwen/FLUX/RealRestorer insufficient、S
   );
   assert.equal(fit14[REAL_PLUGIN_ID].status, 'tight');
   assert.equal(fit14[REAL_PLUGIN_ID].requiredAck, false);
+  assert.equal(fit14[MATTING_PLUGIN_ID].status, 'tight');
+  assert.equal(fit14[MATTING_PLUGIN_ID].requiredAck, false);
   assert.equal(fit14[FLUX_PLUGIN_ID].status, 'insufficient');
   assert.equal(fit14[FLUX_PLUGIN_ID].requiredAck, true);
   assert.equal(fit14[REALRESTORER_PLUGIN_ID].status, 'insufficient');
@@ -584,6 +602,7 @@ test('listPlugins({hardware})：8 GB → Qwen/FLUX/RealRestorer insufficient、S
   );
   assert.equal(fit24[REALRESTORER_PLUGIN_ID].status, 'tight', '24 GB 满足 RealRestorer 最低 24 GB，但低于推荐 40 GB');
   assert.equal(fit24[FLUX_PLUGIN_ID].status, 'recommended', '24 GB 恰为 FLUX 推荐值');
+  assert.equal(fit24[MATTING_PLUGIN_ID].status, 'recommended', '24 GB 高于抠图推荐 16 GB');
 
   // 未检测到显卡：全部 unknown、不强制确认
   const noGpu = await listPlugins({
@@ -798,7 +817,7 @@ test('HTTP：GET /api/hardware、POST refresh、health.hardware、plugins.hardwa
     const health = await fetchJson(server.baseUrl, '/api/health');
     assert.equal(health.status, 200);
     assert.equal(health.json.ok, true);
-    assert.equal(health.json.pluginCount, 7);
+    assert.equal(health.json.pluginCount, 8);
     assert.equal(health.json.hardware.available, true);
     assert.equal(health.json.hardware.vramGb, 8);
     assert.equal(health.json.hardware.summary, 'Mock 8GB · 8.0 GB 显存');
@@ -806,7 +825,7 @@ test('HTTP：GET /api/hardware、POST refresh、health.hardware、plugins.hardwa
     // GET /api/plugins：附带 hardware + hardwareFit
     const list = await fetchJson(server.baseUrl, '/api/plugins');
     assert.equal(list.status, 200);
-    assert.equal(list.json.length, 7);
+    assert.equal(list.json.length, 8);
     const byId = Object.fromEntries(list.json.map((p) => [p.id, p]));
     for (const id of ALL_PLUGIN_IDS) {
       assert.ok(byId[id].hardware, `${id} 应返回 hardware`);
@@ -818,6 +837,9 @@ test('HTTP：GET /api/hardware、POST refresh、health.hardware、plugins.hardwa
     assert.equal(byId[FLUX_PLUGIN_ID].hardwareFit.status, 'insufficient');
     assert.equal(byId[REALRESTORER_PLUGIN_ID].hardwareFit.status, 'insufficient');
     assert.equal(byId[REALRESTORER_PLUGIN_ID].hardwareFit.minVramGb, 24);
+    assert.equal(byId[MATTING_PLUGIN_ID].hardwareFit.status, 'insufficient');
+    assert.equal(byId[MATTING_PLUGIN_ID].hardwareFit.requiredAck, true);
+    assert.equal(byId[MATTING_PLUGIN_ID].hardwareFit.minVramGb, 12);
     assert.equal(byId[SD15_PLUGIN_ID].hardwareFit.status, 'recommended');
     assert.equal(byId[SD15_PLUGIN_ID].hardwareFit.requiredAck, false);
 

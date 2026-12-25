@@ -2,7 +2,7 @@
  * 真实照片修复 RealRestorer（order 7，本地 ComfyUI 插件）插件核心测试（全部走本地 mock，不访问外网）。
  *
  * 覆盖：
- *   - 发现元数据：listPlugins 按 order 1..7 返回；tags 恰为 4 个；ui.promptPresets / promptPlaceholder；
+ *   - 发现元数据：listPlugins 按 order 1..8 返回（RealRestorer 仍是第 7 个）；tags 恰为 4 个；ui.promptPresets / promptPlaceholder；
  *     publicManifest.install.customNodes 暴露 1 个节点包（9 文件，target=custom_nodes/ComfyUI-RealRestorer）。
  *   - 端到端 runPlugin（真实 plugins/realrestorer + 临时小模型/节点 fixture + mock ComfyUI）：
  *     默认 prompt/seed（manifest.defaults：seed 42 / steps 28 / cfg 3 / denoise 1）不显式传入；
@@ -206,9 +206,9 @@ async function countRedPixels(buffer) {
 
 test('发现元数据：listPlugins 第 7 个真实插件 RealRestorer，tags 恰为 4 个，ui.promptPresets / promptPlaceholder / install.customNodes 9 文件', async () => {
   const list = await listPlugins({ pluginsRoot: PLUGINS_ROOT, log: quietLog });
-  assert.equal(list.length, 7, '真实插件现在是 7 个');
+  assert.equal(list.length, 8, '真实插件现在是 8 个（RealRestorer 仍为 order 7，抠图 Qwen-Image 为 order 8）');
   assert.deepEqual(list.map((p) => p.id), REAL_PLUGIN_IDS);
-  assert.deepEqual(list.map((p) => p.order), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(list.map((p) => p.order), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.equal(list[6].id, REALRESTORER_PLUGIN_ID);
   assert.equal(list[6].order, 7);
   assert.equal(list[6].name, REALRESTORER_PLUGIN_NAME);
@@ -219,6 +219,8 @@ test('发现元数据：listPlugins 第 7 个真实插件 RealRestorer，tags �
   assert.deepEqual(list[6].providers, ['comfyui']);
   assert.deepEqual(list[6].maskRequiredFor, []);
   assert.equal('maskOutline' in list[6], false);
+  assert.equal(list[7].id, 'qwen-image-2.1-matting', '第 8 个真实插件为抠图 Qwen-Image');
+  assert.equal(list[7].order, 8);
 
   const rr = list[6];
   // 快捷任务 / 提示词占位文案：publicManifest 仅在 manifest 声明时透传

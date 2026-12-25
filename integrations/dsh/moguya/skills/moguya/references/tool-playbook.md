@@ -108,7 +108,7 @@ Runs a plugin on a project layer or a standalone image and saves the result. Fie
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `pluginId` | string, required | Plugin to run (e.g. `realrestorer`, `qwen-image-2.1-remove-object`, `sd15-inpainting`, `flux1-fill-dev`, `qwen-image-2.1-prompt-edit`). |
+| `pluginId` | string, required | Plugin to run (e.g. `realrestorer`, `qwen-image-2.1-matting`, `qwen-image-2.1-remove-object`, `sd15-inpainting`, `flux1-fill-dev`, `qwen-image-2.1-prompt-edit`). |
 | `prompt` | string | Edit instruction; omitted/empty → plugin or configured default prompt. Some plugins (e.g. mask-only inpainters) accept no prompt. |
 | `negativePrompt` | string | Optional negative prompt. |
 | `projectId` | string | Target project. **Exactly one** source among `projectId`, `imagePath`, `imageDataUrl`, `imageBase64`. |
@@ -116,7 +116,7 @@ Runs a plugin on a project layer or a standalone image and saves the result. Fie
 | `imagePath` | string | Standalone input: absolute local path (PNG/JPEG/WebP/GIF, ≤ 40 MB). |
 | `imageDataUrl` | string | Standalone input: data URL. |
 | `imageBase64` | string | Standalone input: pure base64 (plus optional `mimeType`). |
-| `maskPath` | string | Optional mask: absolute local path (≤ 20 MB; PNG/JPEG/WebP/GIF) — **black background, white strokes**; white = to edit. |
+| `maskPath` | string | Optional mask: absolute local path (≤ 20 MB; PNG/JPEG/WebP/GIF) — **black background, white strokes**. White = area to edit/remove for inpainting & remove-object, but **subject to KEEP for `qwen-image-2.1-matting`**. |
 | `maskDataUrl` | string | Optional mask as a data URL (≤ 20 MB). Prefer `maskPath` for large masks. Pass at most one of `maskPath` / `maskDataUrl`; both together is an error. |
 | `mode` | `replace` \| `new-layer` \| `new-project` | For a project target: `replace` (default) overwrites the target layer; `new-layer` keeps the original and adds the result layer; `new-project` saves the result as a new project. Standalone image inputs are always saved as a new project unless `saveProject: false`; `mode` is then irrelevant. |
 | `projectName` | string | Name of the new project; with an existing project and `replace`/`new-layer` it renames that project (default: the existing name). |
@@ -124,11 +124,11 @@ Runs a plugin on a project layer or a standalone image and saves the result. Fie
 | `options` | object | Overrides: `steps` (1–200), `cfg` (0–50), `denoise` (0–1), `seed` (0–4294967295), `preserveSize` (default `true`), `timeoutMs` (1000–3600000; local ComfyUI default 1,800,000). No other option keys are accepted. This DSH bundle's outer tool timeout is 1,900,000 ms, so a larger `timeoutMs` is still cut off by DSH first. |
 | `includeImage` | boolean, default `true` | `false` returns only text + structured data (saves tokens when you only need IDs). |
 
-- **Masks:** `sd15-inpainting` and `flux1-fill-dev` require a mask; `qwen-image-2.1-remove-object` takes an optional mask (host red-outlines the white area and adds preservation text); `qwen-image-2.1-prompt-edit`, `qwen-image-2.1-outpaint` and `realrestorer` use no mask. Do not send a mask to a plugin that does not use one. The mask is validated as an image (PNG/JPEG/WebP/GIF, ≤ 20 MB); use an opaque PNG with black background and white strokes — other colors/formats may be rejected or misread.
+- **Masks:** `sd15-inpainting` and `flux1-fill-dev` require a mask; `qwen-image-2.1-remove-object` takes an optional mask (host red-outlines the white area and adds preservation text); `qwen-image-2.1-matting` takes an optional mask where white = the subject to keep (host draws a red outline around the painted subject and asks the model to keep only that subject; omit the mask for automatic background removal); `qwen-image-2.1-prompt-edit`, `qwen-image-2.1-outpaint` and `realrestorer` use no mask. Do not send a mask to a plugin that does not use one. The mask is validated as an image (PNG/JPEG/WebP/GIF, ≤ 20 MB); use an opaque PNG with black background and white strokes — other colors/formats may be rejected or misread.
 - **Source handling:** with `projectId`, the input is the selected/topmost image layer (the layer's rendered image, not the whole canvas). With `imagePath`/base64, use `mode: "new-project"` semantics or `saveProject: false`.
 - **Non-destructive default:** on a project, `mode` defaults to `replace`. Pass `mode: "new-layer"` or `"new-project"` unless the user asked to overwrite the layer; tell the user which mode you used.
 - **Options:** `preserveSize` defaults to `true`, so the result is scaled back to the input size; a plugin may ignore options it does not use.
-- **Output:** the result image block (unless `includeImage: false`) plus `pluginId`, `provider: {kind, id}`, `image: {mimeType, width, height}`, `mode`, `saved`, and optional `durationMs`. Saved results add `projectId`, `objectId`, `openUrl`, `docWidth`, `docHeight`, `docBytes`, `coverSaved`; `new-project` from a project target also adds `sourceProjectId`. With `replace`, the layer keeps its position and display size; `new-layer` appends the result at the target layer's `x`/`y`/`width`/`height`; `new-project` creates a project containing only the result. A standalone input with `saveProject: false` returns `mode: "standalone"`, `saved: false` and no project fields. A failed run returns `isError: true` and no image (often `code: "plugin_run_failed"` with a readable `error` and `hints[]`).
+- **Output:** the result image block (unless `includeImage: false`) plus `pluginId`, `provider: {kind, id}`, `image: {mimeType, width, height}`, `mode`, `saved`, and optional `durationMs`. Saved results add `projectId`, `objectId`, `openUrl`, `docWidth`, `docHeight`, `docBytes`, `coverSaved`; `new-project` from a project target also adds `sourceProjectId`. With `replace`, the layer keeps its position and display size; `new-layer` appends the result at the target layer's `x`/`y`/`width`/`height`; `new-project` creates a project containing only the result. A standalone input with `saveProject: false` returns `mode: "standalone"`, `saved: false` and no project fields. A failed run returns `isError: true` and no image (often `code: "plugin_run_failed"` with a readable `error` and `hints[]`). For `qwen-image-2.1-matting`, the result is an RGBA PNG with real transparency; say so in your reply (do not claim transparency for other plugins).
 
 **Outpaint caveat:** `qwen-image-2.1-outpaint` expects an input image that already includes the gray outpaint area (the Web UI composes that canvas around the original). `moguya_edit_image` accepts no width/height target and does not compose that canvas for you, so the plugin is not a "just give it a prompt" operation over MCP. Prefer `qwen-image-2.1-prompt-edit` for whole-image edits, or prepare a padded/gray-canvas image first and verify the plugin contract if the user explicitly wants outpaint.
 
@@ -203,6 +203,34 @@ mcp__moguya__moguya_edit_image {
 ```
 
 Standalone input → saved as a new project by default (`saveProject: false` only returns the image). RealRestorer needs 24 GB minimum VRAM (40 GB recommended); on this 8 GB machine it is `insufficient`. If it is not installed, do not download its ~38.9 GiB without explicit consent; the user may still ask to use an existing installation, but expect failure/slowness on unsupported hardware. Its default `options.timeoutMs` is 1,800,000 (30 min); DSH's outer 1,900,000 ms limit still applies.
+
+### D2. Cut out a subject to a transparent PNG (Qwen-Image 2.1 native RGBA)
+
+Auto (no mask — recommended first try):
+
+```json
+mcp__moguya__moguya_edit_image {
+  "pluginId": "qwen-image-2.1-matting",
+  "imagePath": "D:/photos/product.jpg",
+  "projectName": "Product cutout",
+  "includeImage": true
+}
+```
+
+Paint-guided (white = the subject to KEEP, not to remove): create a black PNG the same aspect as the source, paint white over the **whole subject**, save it, then:
+
+```json
+mcp__moguya__moguya_edit_image {
+  "pluginId": "qwen-image-2.1-matting",
+  "imagePath": "D:/photos/group.jpg",
+  "maskPath": "D:/work/masks/subject.png",
+  "prompt": "Remove the background, and output a PNG image",
+  "projectName": "Group cutout",
+  "mode": "new-layer"
+}
+```
+
+The host turns the painted subject into a red outline and appends "keep only the subject outlined in red…" instructions; the mask itself is not uploaded. The model outputs a real RGBA PNG (native alpha from Qwen-Image 2.1's 4-channel VAE). No extra segmentation model is needed. Default prompt is `Remove the background, and output a PNG image`, 25 steps, `timeoutMs` 1,200,000 (20 min); VRAM min 12 GB / recommended 16 GB (8 GB is `insufficient`). Requires a recent ComfyUI with `SaveImageAdvanced`; it shares the other Qwen plugins' 3 base models and only adds its workflow (4 install items total). Do not promise perfect hair/translucent edges — this is generative matting.
 
 ### E. Import an image and inspect it
 

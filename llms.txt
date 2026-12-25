@@ -34,13 +34,14 @@ pnpm moguya:mcp        # MCP HTTP gateway http://127.0.0.1:4399/mcp (+ starts we
 - `moguya_plugin_scaffold` / `moguya_plugin_write_file` / `moguya_plugin_validate` — author or modify plugins under `plugins/<id>/`.
 - `moguya_list_projects` / `moguya_get_project` / `moguya_import_image` — inspect or create Moguya projects.
 - `moguya_create_image` — text-to-image through a Moguya plugin (default `qwen-image-2.1-text-to-image`).
-- `moguya_edit_image` — edit an existing project layer or a local image file via a Moguya plugin (`realrestorer`, `qwen-image-2.1-remove-object`, `sd15-inpainting`, `flux1-fill-dev`, `qwen-image-2.1-prompt-edit`, `qwen-image-2.1-outpaint`, …); supports masks and replace/new-layer/new-project.
+- `moguya_edit_image` — edit an existing project layer or a local image file via a Moguya plugin (`realrestorer`, `qwen-image-2.1-matting`, `qwen-image-2.1-remove-object`, `sd15-inpainting`, `flux1-fill-dev`, `qwen-image-2.1-prompt-edit`, `qwen-image-2.1-outpaint`, …); supports masks and replace/new-layer/new-project. For `qwen-image-2.1-matting`, omit the mask for automatic background removal, or pass a subject mask (white strokes) to keep only the painted subject; the result is a transparent RGBA PNG (Qwen-Image 2.1 native alpha, no extra segmentation model).
 - `moguya_start_web` / `moguya_open_app` — start the local web UI and open a project (`http://127.0.0.1:4173/#/image-editor?project=<id>`).
 
 ## Important constraints
 
 - Hardware: startup checks the local GPU; each plugin declares its quantization/precision and `minVramGb` / `recommendedVramGb`. If the GPU's VRAM is below the minimum there is no matching quantization: warn the user **before** downloading and require explicit acknowledgment (`acknowledgeHardwareWarning: true`; UI checkbox). Never silently confirm. On this machine (8 GB RTX 5060 Laptop) Qwen-Image 2.1 INT8 (min 12 GB), FLUX.1 Fill Dev (min 16 GB) and RealRestorer bf16 (min 24 GB) are insufficient; SD 1.5 (min 4 GB) matches.
 - Model downloads can be many GB and are licensed separately (RealRestorer / FLUX are non-commercial / research-only). Get user consent before installing.
+- `qwen-image-2.1-matting` requires a ComfyUI build with Qwen-Image 2.1 native RGBA VAE support and the built-in `SaveImageAdvanced` node (verified on the local ComfyUI 0.37.0: 4-channel PNG alpha survives via SaveImageAdvanced; older builds may lack the node). It shares the 3 Qwen base models (no 6-step LoRA) and adds only its RGBA workflow. 8 GB is insufficient (min 12 GB / recommended 16 GB).
 - Local ComfyUI must be running; local plugins need their models/workflows/custom nodes installed. Image generation can take minutes (up to 30 min for RealRestorer).
 - MCP HTTP gateway binds `127.0.0.1` by default. Do not expose it to untrusted networks; set `MOGUYA_AGENT_TOKEN` if using a tunnel/proxy.
 - Plugin authoring tools write only inside `plugins/<id>/`; plugin code runs with the app's permissions. Review generated code before running untrusted plugins.

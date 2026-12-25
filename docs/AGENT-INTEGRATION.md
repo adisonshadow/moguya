@@ -125,7 +125,7 @@ bundle 说明见 [`integrations/dsh/moguya/README.md`](../integrations/dsh/moguy
 | 工具 | 作用 | 关键参数 |
 | --- | --- | --- |
 | `moguya_status` | 应用/数据/插件/显卡概览、Web URL、下一步 | — |
-| `moguya_hardware` | 本机显卡快照 + 7 个插件显存/量化匹配 | `refresh?` |
+| `moguya_hardware` | 本机显卡快照 + 8 个插件显存/量化匹配 | `refresh?` |
 | `moguya_list_plugins` | 插件、启用/安装/显存匹配、缺失字节 | — |
 | `moguya_get_plugin` | 插件详情：默认值、硬件需求、安装计划、工作流摘要 | `pluginId` |
 | `moguya_install_plugin` | 启动模型/自定义节点/工作流安装（缺显存需确认） | `pluginId`, `acknowledgeHardwareWarning?` |
@@ -143,7 +143,7 @@ bundle 说明见 [`integrations/dsh/moguya/README.md`](../integrations/dsh/moguy
 
 说明：
 
-- **`moguya_edit_image`**：`mode` 可选 `replace`（替换目标图层，默认，需 `projectId`）、`new-layer`（保留原图层，新增结果图层）、`new-project`（结果保存为新项目，适合直接传 `imagePath`）。遮罩为**黑底白笔触** PNG（白色 = 需要重绘/移除）；Qwen 物体移除插件可无遮罩按提示词工作，SD 1.5 / FLUX 必须提供遮罩。插件 `prompt` 缺省时使用插件默认提示词。
+- **`moguya_edit_image`**：`mode` 可选 `replace`（替换目标图层，默认，需 `projectId`）、`new-layer`（保留原图层，新增结果图层）、`new-project`（结果保存为新项目，适合直接传 `imagePath`）。遮罩为**黑底白笔触** PNG；Qwen 物体移除与 SD 1.5 / FLUX 中白色 = 需要重绘/移除，而**抠图 `qwen-image-2.1-matting` 中白色 = 要保留的主体**（宿主把遮罩画成主体外缘红色轮廓，提示词改为只保留红框内主体；不传遮罩则自动移除背景）。Qwen 物体移除插件可无遮罩按提示词工作，SD 1.5 / FLUX 必须提供遮罩；抠图可不传遮罩自动抠图，也可传主体遮罩引导。抠图结果是带真实 alpha 的透明 PNG（需较新 ComfyUI 的 `SaveImageAdvanced` 与 Qwen-Image 2.1 RGBA VAE）。插件 `prompt` 缺省时使用插件默认提示词。
 - **`moguya_create_image`**：默认分辨率 1024×1024；也可传 `resolution`（`1K/2K/3K`）与 `aspectRatio`（`1:1/16:9/9:16/4:3/3:4/3:2/2:3`）或显式 `width/height`。需要 `qwen-image-2.1-text-to-image`（或指定其他文生图插件）已安装；本地 ComfyUI 已启动。
 - **`moguya_import_image`**：`imagePath` 为运行网关的用户可读本地路径（PNG/JPEG/WebP/GIF）；也支持 `imageDataUrl` / `imageBase64`。导入后项目会生成封面并可在 Web UI 打开。
 - 图片类工具默认在结果中返回 MCP `image` 内容块（base64）；可传 `includeImage:false` 只要文本/结构化结果。项目结果也会落盘到 `.moguya-data/projects/<id>/assets/` 并生成 `cover.png`。
@@ -176,6 +176,7 @@ bundle 说明见 [`integrations/dsh/moguya/README.md`](../integrations/dsh/moguy
 | 插件 | quantization | 最低显存 | 推荐显存 | 本机 8 GB 判定 |
 | --- | --- | --- | --- | --- |
 | 物体移除 / 提示词修图 / 扩图 / 文生图 Qwen-Image 2.1 | `int8` | 12 GB | 16 GB | insufficient（不匹配） |
+| 抠图 Qwen-Image 2.1 | `int8` | 12 GB | 16 GB | insufficient（不匹配；25 步官方背景移除路径） |
 | 局部重绘 SD 1.5 | `fp16` | 4 GB | 6 GB | recommended（匹配） |
 | 局部重绘 FLUX.1 Fill Dev | `mixed`（bf16 主模型 + FP8 T5） | 16 GB | 24 GB | insufficient（不匹配） |
 | 真实照片修复 RealRestorer | `bf16` | 24 GB | 40 GB | insufficient（不匹配；官方未分发更低量化版本） |
@@ -210,6 +211,11 @@ bundle 说明见 [`integrations/dsh/moguya/README.md`](../integrations/dsh/moguy
 **局部去水印（Qwen 物体移除）**
 
 > `moguya_edit_image({ projectId, pluginId: 'qwen-image-2.1-remove-object', prompt: 'Remove the watermark at the bottom right.', mode: 'replace' })`；精确遮罩可传 `maskPath`（黑底，白色要移除区域）。
+
+**透明背景抠图（Qwen-Image 2.1 原生 RGBA）**
+
+> 自动：`moguya_edit_image({ imagePath: 'D:\\photos\\product.jpg', pluginId: 'qwen-image-2.1-matting', projectName: '商品抠图' })` → 返回/保存带真实 alpha 的透明 PNG（不传遮罩即自动移除背景；默认 25 步官方路径，约 20 分钟超时，需 ≥12 GB 显存与较新 ComfyUI）。
+> 涂抹主体：按原图尺寸生成黑底白遮罩（**白色覆盖整个主体**），传 `maskPath`；宿主会把遮罩画成主体外缘红轮廓并追加只保留红框内主体、移除背景与红框的提示词。例：`moguya_edit_image({ imagePath: 'D:\\photos\\group.jpg', pluginId: 'qwen-image-2.1-matting', maskPath: 'D:\\masks\\subject.png', prompt: 'Remove the background, and output a PNG image', projectName: '主体抠图' })`。MCP 里 `maskPath` 的白色代表**保留**，与物体移除/SD/FLUX 的白色=移除相反，务必在回复中说明。
 
 **制作插件**
 

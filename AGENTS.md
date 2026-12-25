@@ -6,7 +6,7 @@
 
 蘑菇鸭是一个**本地优先**的图片编辑器（Electron 桌面端 + 不依赖 Electron 的本地 Web 模式）。图像 AI 能力来自 `plugins/` 中的定向插件，插件只通过 **ComfyUI HTTP API** 或 **OpenAI 兼容大模型 API** 执行；不在应用进程内做本地推理。
 
-- 当前内置 7 个本地 ComfyUI 插件：物体移除 Qwen-Image、局部重绘 SD 1.5、局部重绘 FLUX.1、提示词修图 Qwen-Image、扩图 Qwen-Image、文生图 Qwen-Image、真实照片修复 RealRestorer。
+- 当前内置 8 个本地 ComfyUI 插件：物体移除 Qwen-Image、局部重绘 SD 1.5、局部重绘 FLUX.1、提示词修图 Qwen-Image、扩图 Qwen-Image、文生图 Qwen-Image、真实照片修复 RealRestorer、抠图 Qwen-Image（`qwen-image-2.1-matting`，Qwen-Image 2.1 原生 RGBA：不涂抹自动抠图；涂抹整个主体后由宿主画红轮廓只保留主体；输出带 alpha 的透明 PNG，轻量复用 Qwen 共享模型，无需额外分割模型）。
 - 入口按插件名展示；`去水印`、`去模糊`、`去反光`、`老照片修复`、`降噪` 等是插件 tag，不是分组下拉。
 - 项目数据在 `.moguya-data/`，插件在 `plugins/`，运行期不修改 `node_modules/`。
 - 详细说明先读 [README.md](./README.md)、[plugins/README.md](./plugins/README.md) 与 [docs/AGENT-INTEGRATION.md](./docs/AGENT-INTEGRATION.md)。
