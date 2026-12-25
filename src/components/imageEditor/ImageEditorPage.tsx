@@ -3772,10 +3772,14 @@ export const ImageEditorPage: React.FC = () => {
       if (token !== pluginRunTokenRef.current) return;
       if (res.ok) {
         setPluginResultUrl(res.image);
+        const hasSidebarActions =
+          !showPluginCanvasBar || (plugin.ui?.promptPresets?.length ?? 0) > 0;
         message.success(
-          showPluginCanvasBar
-            ? '处理完成，可在画布底部调整条应用结果'
-            : '处理完成，可在右侧栏应用结果',
+          hasSidebarActions
+            ? showPluginCanvasBar
+              ? '处理完成，可在右侧栏或画布底部调整条应用结果'
+              : '处理完成，可在右侧栏应用结果'
+            : '处理完成，可在画布底部调整条应用结果',
         );
       } else {
         const errMsg = res.error || '处理失败';
@@ -4016,6 +4020,7 @@ export const ImageEditorPage: React.FC = () => {
           interactionMode={interactionMode}
           onTemporaryPanChange={setMiddlePanning}
           disableLayerSelection={!!outpaintSession}
+          hideObjectId={pluginSession && pluginResultUrl ? pluginSession.objectId : null}
           onViewPanGestureDelta={onViewPanGestureDelta}
           onZoomGestureAt={onZoomGestureAt}
           onContextMenu={(e) => setContextMenu(e)}

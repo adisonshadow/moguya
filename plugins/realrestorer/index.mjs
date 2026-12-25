@@ -7,7 +7,7 @@
  *         instruction={{prompt}}, seed={{seed}}, steps={{steps}}, guidance_scale={{cfg}},
  *         size_level=1024, device_strategy=auto) → SaveImage
  *
- * 提示词直接作为 Custom 指令交给 RealRestorer：右侧栏的快捷任务会填入官方推荐的英文提示词；
+ * 提示词直接作为 Custom 指令交给 RealRestorer：右侧栏的常用提示词会填入官方推荐的英文提示词；
  * 用户也可以自行输入任意自然语言修复指令（官方同时支持中文提示词）。
  * 插件只调用宿主注入的 ComfyUI provider，不做本地推理，也不直接访问网络/文件系统。
  */
@@ -17,7 +17,7 @@ export const id = 'realrestorer';
 const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000;
 
 /**
- * 右侧栏「快捷任务」的提示词（与 plugin.json 的 ui.promptPresets 保持一致）。
+ * 右侧栏「常用提示词」的提示词（与 plugin.json 的 ui.promptPresets 保持一致）。
  * 去模糊 / 去反光 / 降噪使用 RealRestorer 官方任务提示词；老照片修复使用通用修复指令。
  */
 export const TASK_PRESETS = Object.freeze([

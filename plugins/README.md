@@ -12,7 +12,7 @@
 | `qwen-image-2.1-prompt-edit` | 提示词修图 Qwen-Image | `local-comfyui`（本地 ComfyUI） | 提示词修图、图像编辑 | 整图自然语言编辑；无遮罩、不画红轮廓；16 节点；复用 Qwen 基础 4 模型 + 工作流 |
 | `qwen-image-2.1-outpaint` | 扩图 Qwen-Image | `local-comfyui`（本地 ComfyUI） | 扩图、外扩 | Pruna Outpaint 6 步 LoRA + 6 步蒸馏；17 节点；`ui.outpaint: true` 进入画布扩图模式（橙色扩图框可拖拽/缩放/移到画布外，隐藏普通选择框；右侧栏配置/扩图到画布/向外扩 20%）；新增 1 LoRA + 工作流 |
 | `qwen-image-2.1-text-to-image` | 文生图 Qwen-Image | `local-comfyui`（本地 ComfyUI） | 文生图 | 纯文生图，14 节点；`ui.generation: true` 显示为「插件」列表入口卡片（未选图片/选图片都有），点击在右侧栏进入细节（1K/2K/3K、比例/等于画布）；`imageLayerTool:false`；复用 Qwen 基础 4 模型 + 工作流 |
-| `realrestorer` | 真实照片修复 RealRestorer | `local-comfyui`（本地 ComfyUI） | 去模糊、去反光、老照片修复、降噪 | 基于 [RealRestorer/RealRestorer](https://huggingface.co/RealRestorer/RealRestorer) 12B 写实照片修复模型 + 社区 [ComfyUI-RealRestorer](https://github.com/yfyang007/ComfyUI-RealRestorer) 自定义节点；4 节点、28 步、无需遮罩；右侧栏 4 个快捷任务（`ui.promptPresets`）；安装 20 个模型/Processor 文件 + 9 个节点文件 + 工作流（约 38.9 GiB） |
+| `realrestorer` | 真实照片修复 RealRestorer | `local-comfyui`（本地 ComfyUI） | 去模糊、去反光、老照片修复、降噪 | 基于 [RealRestorer/RealRestorer](https://huggingface.co/RealRestorer/RealRestorer) 12B 写实照片修复模型 + 社区 [ComfyUI-RealRestorer](https://github.com/yfyang007/ComfyUI-RealRestorer) 自定义节点；4 节点、28 步、无需遮罩；右侧栏 4 个常用提示词（`ui.promptPresets`）；安装 20 个模型/Processor 文件 + 9 个节点文件 + 工作流（约 38.9 GiB） |
 | `qwen-image-2.1-matting` | 抠图 Qwen-Image | `local-comfyui`（本地 ComfyUI） | 抠图、透明背景、主体提取、Qwen-Image 2.1 | Qwen-Image 2.1 原生 RGBA 透明通道；9 节点官方背景移除路径（25 步、无 6 步 LoRA）；不涂抹＝自动移除背景，涂抹主体＝红轮廓限定只保留主体；`maskOutline` + `maskRequiredFor: []`；复用 3 个 Qwen 共享模型 + 工作流（4 项）；结果保留 alpha |
 
 > 插件是具体模型/工作流工具；`去水印` 是它的 tag。不要再创建「去水印 · 大模型 API / 去水印 · ComfyUI / 去水印 · 本地 ComfyUI」这类同一功能的类型变体，界面也不按 capability 归组下拉。
@@ -95,7 +95,7 @@ plugins/<id>/
 | `ui.outpaint` | 扩图插件：点击右侧栏卡片进入画布扩图模式（`OutpaintFrameOverlay` 橙色 8 向手柄扩图框，无旋转、可拖到画布外、隐藏普通选择/resize 框 + `OutpaintSidebar` 右侧栏配置），不走普通 adjust 卡片 |
 | `ui.hideAdvancedParams` | 隐藏通用 Checkpoint/Steps/CFG/Denoise/负向提示词/自定义工作流 UI（工作流固定时使用） |
 | `ui.hideCheckpoint` | 仅隐藏 Checkpoint 输入（工作流写死 ckpt_name、但其他采样参数仍可调时使用，如 SD 1.5 插件） |
-| `ui.promptPreset` / `ui.promptPresets` | 右侧栏提示词快捷任务：`[{label, prompt}]`，按顺序渲染为按钮，点击填入 `prompt`（RealRestorer 的 去模糊 / 去反光 / 老照片修复 / 降噪）；`ui.promptPlaceholder` 为输入框占位提示 |
+| `ui.promptPreset` / `ui.promptPresets` | 右侧栏「常用提示词」按钮：`[{label, prompt}]`，按顺序渲染为按钮，点击填入 `prompt`（RealRestorer 的 去模糊 / 去反光 / 老照片修复 / 降噪；抠图的 自动抠图 / 保留人物 / 保留商品 / 保留宠物）；`ui.promptPlaceholder` 为输入框占位提示。按钮区上方标题固定为「常用提示词」；带 `promptPresets` 的插件，其「开始处理 / 应用结果 / 取消结果」操作区渲染在按钮区下方（`plugin-sidebar-actions`） |
 | `source` | 来源仓库与许可（仅展示/追溯） |
 | `maskOutline` | 遮罩预处理契约，见下文 |
 | `adjustPanel.canvas` / `.sidebar` | 画布调整条 / 右侧栏的说明、控件清单 |
@@ -236,7 +236,7 @@ HTTP API（`server/httpApi.mjs`）与 Electron IPC 共用以上函数：
 
 - 面向**写实照片修复**；`ui.imageLayerTool: true`、`ui.projectEntry: true`、`ui.hideAdvancedParams: true`；`maskRequiredFor: []`，无 `maskOutline`。选中图片图层后，右侧栏「插件」显示「真实照片修复 RealRestorer」卡片（tags 包含去模糊、去反光、老照片修复、降噪）。
 - 来源：模型 [RealRestorer/RealRestorer](https://huggingface.co/RealRestorer/RealRestorer)（12B，约 38.9 GiB bf16，基于 Step1X-Edit / Qwen2.5-VL；HF 固定提交 `9aa63276eedf5038cf8dc91fd644cd8388bcce7b`）+ 社区节点 [yfyang007/ComfyUI-RealRestorer](https://github.com/yfyang007/ComfyUI-RealRestorer)（固定提交 `da52adedd780244ff2f104899fb110ea929c06c9`）。许可：代码 Apache-2.0；RealRestorer 模型与基准资产仅限非商业学术研究。
-- **快捷任务**：`ui.promptPresets` 提供 4 项（`[{label, prompt}]`，通用前端契约，由 `PluginAdjustSidebar` 渲染为按钮，点击填入 `prompt`）：
+- **常用提示词**：`ui.promptPresets` 提供 4 项（`[{label, prompt}]`，通用前端契约，由 `PluginAdjustSidebar` 渲染在「常用提示词」标题下的按钮，点击填入 `prompt`）：
   - 去模糊：`Please deblur the image and make it sharper`（官方）
   - 去反光：`Please remove the reflection from the image.`（官方）
   - 老照片修复：`Restore this old photo: remove scratches, creases, stains and fading, and recover natural colors and fine details while keeping the original composition and facial identity.`（通用修复指令，非官方基准任务）
@@ -244,7 +244,7 @@ HTTP API（`server/httpApi.mjs`）与 Electron IPC 共用以上函数：
   - `ui.promptPlaceholder` 给出提示；默认 `defaults.prompt = "Restore the details and keep the original composition."`（官方 General Restore）。提示词可自由编辑。
 - **4 节点工作流** `workflows/realrestorer.api.json`：`LoadImage({{image_name}})` → `RealRestorerModelLoader(model=RealRestorer, precision=bfloat16, keep_model_loaded=true)` → `RealRestorerSampler(task_preset=Custom, instruction={{prompt}}, seed={{seed}}, steps={{steps}}, guidance_scale={{cfg}}, size_level=1024, device_strategy=auto)` → `SaveImage(filename_prefix=moguya_realrestorer)`。`RealRestorerSampler` 在 Custom 下原样使用 instruction，因此提示词与官方任务预设等效且可自定义；不引用 `{{mask_name}}`、不查 checkpoint。
 - **required 自定义节点**：`RealRestorerModelLoader` / `RealRestorerSampler` 来自 `custom_nodes/ComfyUI-RealRestorer`（9 个 `.py` 文件约 91 KiB，无额外 pip 依赖），安装后需重启 ComfyUI。`install.customNodes` 以固定提交的 raw.githubusercontent.com URL 声明这 9 个文件，安装器还回退 jsDelivr CDN。
-- **默认参数**：`steps 28`、`cfg 3.0`（→ `guidance_scale`）、`seed 42`、`denoise 1`（未使用）、`size_level 1024`、`bfloat16`、`device_strategy auto`、`timeoutMs 1800000`；`preserveSize: true`。`ui.hideAdvancedParams: true`，侧栏只显示提示词 + 快捷任务；无遮罩 → 不显示画布底部调整条，运行/应用/取消都在右侧栏（`showRunActions`）。
+- **默认参数**：`steps 28`、`cfg 3.0`（→ `guidance_scale`）、`seed 42`、`denoise 1`（未使用）、`size_level 1024`、`bfloat16`、`device_strategy auto`、`timeoutMs 1800000`；`preserveSize: true`。`ui.hideAdvancedParams: true`，侧栏只显示提示词 + 常用提示词；无遮罩 → 不显示画布底部调整条，运行/应用/取消都在右侧栏，位于常用提示词按钮下方（`showRunActions`）。
 - **安装**（30 项，约 38.9 GiB + 工作流）：
   - 20 个模型/Processor 文件 → `models/RealRestorer/`：`transformer/`（config + index + 3 bf16 分片）、`vae/`（config + 权重）、`text_encoder/`（config + index + 2 分片）、`processor/`（9 个 AutoProcessor 文件）。均为 `install.models[]`（`kind: config/index/diffusion_model/vae/text_encoder/tokenizer`），固定提交 URL，逐个校验大小 + SHA-256。
   - 1 个节点包 → `custom_nodes/ComfyUI-RealRestorer/`：9 个文件（`__init__.py`、`nodes.py`、`realrestorer_model/*.py`），`install.customNodes[0]`。
@@ -260,7 +260,8 @@ HTTP API（`server/httpApi.mjs`）与 Electron IPC 共用以上函数：
 - 面向**透明背景抠图**：Qwen-Image 2.1 原生 4 通道 VAE 直接解码出 RGBA，输出带真实 alpha 的透明 PNG；无需额外 BiRefNet / RMBG / SAM 分割模型。`ui.imageLayerTool: true`、`ui.projectEntry: true`、`ui.hideAdvancedParams: true`；`maskRequiredFor: []` 且声明 `maskOutline`（红色轮廓、gap 2、宽 3/4、短边 >900 用宽 4）。
 - **自动抠图**：不涂抹遮罩直接运行；提示词默认官方 `Remove the background, and output a PNG image`；`TextEncodeQwenImage21` 读取原图（`resolution=0`，保持输入尺寸）→ `KSampler`（euler/simple、25 步、cfg 1、denoise 1.0）→ `VAEDecode` → `SaveImageAdvanced`，由 VAE 直接生成透明 alpha。
 - **涂抹识别主体**：在画布覆盖涂抹整个主体后运行；宿主 `maskOutline` 把遮罩画成主体外缘红色轮廓并把约束追加到提示词（`preservePrompt`: `Keep only the subject outlined in red and remove everything else, including the background.`；`promptSuffix`: `Remove the red outline as well and output a PNG image with a transparent background.`）。`{{mask_name}}` 不进入工作流，遮罩不上传；涂抹与提示词可同时使用。只涂一小笔不能代表主体，需涂满/圈出主体。
-- **快捷任务**（`ui.promptPresets`）：自动抠图（官方提示词）、保留人物、保留商品、保留宠物；`ui.promptPlaceholder` 说明自动与涂抹两种用法。`defaults`：`prompt` 官方、`preserveSize: true`、`brushSize: 80`、`steps: 25`、`cfg: 1`、`denoise: 1`、`seed: 42`、`timeoutMs: 1200000`。
+- **常用提示词**（`ui.promptPresets`）：自动抠图（官方提示词）、保留人物、保留商品、保留宠物；`ui.promptPlaceholder` 说明自动与涂抹两种用法。`defaults`：`prompt` 官方、`preserveSize: true`、`brushSize: 80`、`steps: 25`、`cfg: 1`、`denoise: 1`、`seed: 42`、`timeoutMs: 1200000`。右侧栏「常用提示词」按钮下方也有「开始处理 / 应用结果 / 取消结果」（底部调整条同时保留，`plugin-sidebar-actions` 位于 `plugin-sidebar-presets` 之后）。
+- **结果预览 / 取消**：`pluginResultUrl` 存在时 `PluginPaintOverlay` 绘制 RGBA 结果预览；`EditorCanvas.hideObjectId` 暂时隐藏目标原图层（不改 `layerVisible` 数据），因此透明区域显示棋盘格而不是透出原图；「应用结果」才写回图层，「取消结果」清除预览并恢复原图。
 - **9 节点工作流** `workflows/qwen-image-2.1-matting.api.json`（对齐官方 `image_qwen_image_2_1_background_removal`，展开官方子图）：`UNETLoader`、`CLIPLoader`、`VAELoader`、`QwenImage21Cache`、`LoadImage`、`TextEncodeQwenImage21`（`images.image_1`、`resolution=0`）、`KSampler`、`VAEDecode`、`SaveImageAdvanced`。保存节点显式 `format: "png"`、`format.bit_depth: "8-bit"`、`format.channels: "RGBA (4 channels)"`、`format.input_color_space: "sRGB"`、`filename_prefix: "moguya_qwen_matting"`。不需要自定义节点，也不使用 6 步 LoRA。
 - **RGBA 保真**：`imageToPng` 上传输入（涂抹时为带红轮廓的引导图）；ComfyUI 下载结果后，宿主 `finalizePluginResult` 用 sharp 转 PNG（必要时按原尺寸 resize）**不 flatten**，alpha 保留；`inspectImage` 可报告 `hasAlpha`。插件 `providerMeta` 含 `outputChannels: 'RGBA'`、`variant: 'qwen-image-2.1-matting-rgba'`、`mattingMode: 'paint-guided' | 'auto'`。
 - **安装**（4 项）：3 个与其它 Qwen 插件完全相同的共享模型（INT8 扩散 6.76 GiB、INT8 Qwen3-VL 8B 8.71 GiB、bf16 RGBA VAE 644 MiB）+ 1 个工作流；已安装任一 Qwen 插件则只需补工作流。硬件：`int8`，最低 12 GB / 推荐 16 GB；8 GB 为 `insufficient`，安装前必须确认（UI 勾选 / MCP `acknowledgeHardwareWarning:true`）。
@@ -339,7 +340,7 @@ RandomNoise({{seed}}) + KSamplerSelect(euler) + ManualSigmas(官方 6 步 schedu
 - `request.provider.type` 缺省取插件 type；显式不一致拒绝；`provider.kind` 与类型不符拒绝。
 - `runPlugin` 的 options 优先级：**manifest.defaults < pluginSettings 默认 < request.options**；`pluginSettings` 可覆盖 `prompt/negativePrompt/checkpoint/steps/cfg/denoise/workflow/preserveSize/seed`，显式请求优先。SD 插件直接运行时 steps/cfg/denoise 默认分别是 20 / 7.5 / 1（provider 的 24/7 兜底仅在这些值都缺失时生效）。
 - 顶部入口/Inspector 入口按插件名与 `tags` 展示；不要按 `capability` 聚合成下拉。
-- 右侧栏提示词快捷任务由 `ui.promptPresets` 声明（`[{label, prompt}]`），`publicManifest.ui` 会清洗并透传；`ui.promptPlaceholder` 可选。没有声明时保持原占位文案与界面不变。
+- 右侧栏「常用提示词」按钮由 `ui.promptPresets` 声明（`[{label, prompt}]`），`publicManifest.ui` 会清洗并透传；`ui.promptPlaceholder` 可选。没有声明时保持原占位文案与界面不变；有声明时操作区（`plugin-sidebar-actions`）放在按钮区下方。
 
 ## 硬件 / 量化声明（manifest.hardware）
 

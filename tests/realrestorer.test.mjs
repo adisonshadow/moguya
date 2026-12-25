@@ -57,7 +57,7 @@ const EXPECTED_PROMPT_PRESETS = [
   { label: '降噪', prompt: 'Please remove noise from the image.' },
 ];
 const EXPECTED_PROMPT_PLACEHOLDER =
-  '描述要修复的问题（去模糊 / 去反光 / 老照片修复 / 降噪），或点击下方快捷任务；也可直接写英文/中文修复指令';
+  '描述要修复的问题（去模糊 / 去反光 / 老照片修复 / 降噪），或点击下方常用提示词；也可直接写英文/中文修复指令';
 const NODE_PACK_TARGET = 'custom_nodes/ComfyUI-RealRestorer';
 const WORKFLOW_TARGET = 'user/default/workflows/moguya/realrestorer.api.json';
 const NODE_FILE_PATHS = [

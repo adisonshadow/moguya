@@ -11,12 +11,12 @@
 ## 使用
 
 1. 在画布中选中一张图片图层 → 右侧栏「插件」→「真实照片修复 RealRestorer」。
-2. 在右侧栏选择快捷任务（去模糊 / 去反光 / 老照片修复 / 降噪），或自行填写修复指令（英文或中文均可）。
+2. 在右侧栏选择常用提示词（去模糊 / 去反光 / 老照片修复 / 降噪），或自行填写修复指令（英文或中文均可）；「开始处理」位于常用提示词按钮下方。
 3. 点击开始处理；完成后应用结果，结果按原图尺寸回贴到同一图层。
 
 不使用遮罩（`maskRequiredFor: []`）——整张照片交给 RealRestorer 修复。写实修复可能对未提及细节产生轻微生成式变化；若需严格局部修改，请使用遮罩类插件（物体移除 / 局部重绘）。
 
-### 快捷任务与提示词
+### 常用提示词
 
 | 任务 | 提示词 | 来源 |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ RealRestorerSampler(task_preset=Custom, instruction={{prompt}}, seed={{seed}},
 SaveImage(filename_prefix=moguya_realrestorer)
 ```
 
-- `steps` 默认 28、`cfg`（映射为 `guidance_scale`）默认 3.0、`seed` 默认 42，均为 RealRestorer 论文推荐默认值。`ui.hideAdvancedParams: true`，右侧栏只显示提示词与快捷任务。
+- `steps` 默认 28、`cfg`（映射为 `guidance_scale`）默认 3.0、`seed` 默认 42，均为 RealRestorer 论文推荐默认值。`ui.hideAdvancedParams: true`，右侧栏只显示提示词与常用提示词；开始处理 / 应用结果 / 取消结果位于常用提示词按钮下方（不显示画布底部调整条）。
 - `size_level=1024`：RealRestorer 节点内部把输入按 1024×1024 面积等比缩放处理，再缩回原尺寸；宿主 `preserveSize` 再保证图层尺寸不变。
 - `device_strategy=auto`：节点按显存自动选择 full_gpu（>40 GB）/ offload_to_cpu（>26 GB）/ sequential_offload（24 GB 级）。1024 / bf16 / 28 步下峰值显存约 34 GB（full_gpu）或 24 GB（offload）。
 - 默认超时 30 分钟（24 GB 显卡 sequential_offload 首次运行可能超过 10 分钟）。

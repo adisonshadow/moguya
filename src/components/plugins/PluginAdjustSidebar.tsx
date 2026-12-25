@@ -55,7 +55,7 @@ export interface PluginAdjustSidebarProps {
   onOpenInstallCheck?: () => void;
   onOpenSettings: (tab: 'general' | 'local-comfyui' | 'plugins') => void;
   onExit: () => void;
-  /** 画布调整条被隐藏时，在侧栏提供运行/应用操作，保证仍可完成处理 */
+  /** 画布调整条被隐藏时，在侧栏提供运行/应用操作，保证仍可完成处理；有常用提示词的插件按钮统一放在提示词下方 */
   showRunActions?: boolean;
   onRun?: () => void;
   onApply?: () => void;
@@ -192,6 +192,72 @@ export const PluginAdjustSidebar: React.FC<PluginAdjustSidebarProps> = ({
   const needsMaskForRun =
     type !== 'llm' &&
     (effectiveWorkflow.includes('{{mask_name}}') || (!effectiveWorkflow && needsMaskByDefault));
+  const hasPromptPresets = !!(plugin.ui?.promptPresets && plugin.ui.promptPresets.length > 0);
+  /** 有常用提示词的插件（RealRestorer / 抠图）把开始/应用操作放在提示词下方；其余无底部调整条的插件仍放顶部 */
+  const showSidebarRunActions = !!onRun && (showRunActions || hasPromptPresets);
+  const sidebarResultHint = showSidebarRunActions
+    ? showRunActions
+      ? '结果已生成'
+      : '结果已生成，可在右侧栏或画布底部调整条点击应用结果'
+    : '结果已生成，可在画布底部调整条点击应用结果';
+
+  const renderRunActions = (belowPresets = false) => {
+    if (!showSidebarRunActions || !onRun) return null;
+    return (
+      <div
+        data-testid="plugin-sidebar-actions"
+        style={{
+          marginTop: belowPresets ? 10 : 0,
+          marginBottom: belowPresets ? 0 : 14,
+          padding: '10px 12px',
+          borderRadius: 8,
+          border: '1px solid rgba(23,119,255,0.22)',
+          background: 'rgba(23,119,255,0.08)',
+        }}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <Button
+            type="primary"
+            size="small"
+            icon={<ThunderboltOutlined />}
+            loading={busy}
+            disabled={busy || resultReady || (needsMaskForRun && !hasMask) || installBlocked}
+            onClick={onRun}
+            data-testid="plugin-sidebar-run"
+          >
+            {resultReady || error ? '重新处理' : '开始处理'}
+          </Button>
+          {resultReady && onApply ? (
+            <Button
+              type="primary"
+              size="small"
+              icon={<CheckOutlined />}
+              disabled={busy}
+              onClick={onApply}
+              data-testid="plugin-sidebar-apply"
+            >
+              应用结果
+            </Button>
+          ) : null}
+          {resultReady && onDiscardResult ? (
+            <Button
+              size="small"
+              icon={<UndoOutlined />}
+              onClick={onDiscardResult}
+              data-testid="plugin-sidebar-discard"
+            >
+              取消结果
+            </Button>
+          ) : null}
+        </div>
+        {needsMaskForRun && !hasMask ? (
+          <div style={{ ...hintStyle, marginTop: 6 }}>
+            请先在画布上涂抹遮罩区域，再点击「开始处理」。
+          </div>
+        ) : null}
+      </div>
+    );
+  };
 
   return (
     <aside
@@ -312,7 +378,7 @@ export const PluginAdjustSidebar: React.FC<PluginAdjustSidebarProps> = ({
             ) : (
               <>
                 <CheckCircleOutlined style={{ color: '#52c41a', marginTop: 3 }} />
-                <span>{showRunActions ? '结果已生成' : '结果已生成，可在画布底部调整条点击应用结果'}</span>
+                <span>{sidebarResultHint}</span>
               </>
             )}
           </div>
@@ -363,61 +429,7 @@ export const PluginAdjustSidebar: React.FC<PluginAdjustSidebarProps> = ({
           </div>
         ) : null}
 
-        {showRunActions && onRun ? (
-          <div
-            data-testid="plugin-sidebar-actions"
-            style={{
-              marginBottom: 14,
-              padding: '10px 12px',
-              borderRadius: 8,
-              border: '1px solid rgba(23,119,255,0.22)',
-              background: 'rgba(23,119,255,0.08)',
-            }}
-          >
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <Button
-                type="primary"
-                size="small"
-                icon={<ThunderboltOutlined />}
-                loading={busy}
-                disabled={
-                  busy || resultReady || (needsMaskForRun && !hasMask) || installBlocked
-                }
-                onClick={onRun}
-                data-testid="plugin-sidebar-run"
-              >
-                {resultReady || error ? '重新处理' : '开始处理'}
-              </Button>
-              {resultReady && onApply ? (
-                <Button
-                  type="primary"
-                  size="small"
-                  icon={<CheckOutlined />}
-                  disabled={busy}
-                  onClick={onApply}
-                  data-testid="plugin-sidebar-apply"
-                >
-                  应用结果
-                </Button>
-              ) : null}
-              {resultReady && onDiscardResult ? (
-                <Button
-                  size="small"
-                  icon={<UndoOutlined />}
-                  onClick={onDiscardResult}
-                  data-testid="plugin-sidebar-discard"
-                >
-                  取消结果
-                </Button>
-              ) : null}
-            </div>
-            {needsMaskForRun && !hasMask ? (
-              <div style={{ ...hintStyle, marginTop: 6 }}>
-                请先在画布上涂抹遮罩区域，再点击「开始处理」。
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+        {showRunActions && !hasPromptPresets ? renderRunActions(false) : null}
 
         {/* 后端：大模型 / 远程 ComfyUI / 本地 ComfyUI */}
         {isLlm ? (
@@ -719,7 +731,7 @@ export const PluginAdjustSidebar: React.FC<PluginAdjustSidebarProps> = ({
           />
           {plugin.ui?.promptPresets && plugin.ui.promptPresets.length > 0 ? (
             <div style={{ marginTop: 8 }}>
-              <div style={{ ...labelStyle, marginBottom: 4 }}>快捷任务</div>
+              <div style={{ ...labelStyle, marginBottom: 4 }}>常用提示词</div>
               <div
                 data-testid="plugin-sidebar-presets"
                 style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}
@@ -741,6 +753,7 @@ export const PluginAdjustSidebar: React.FC<PluginAdjustSidebarProps> = ({
                   );
                 })}
               </div>
+              {hasPromptPresets ? renderRunActions(true) : null}
             </div>
           ) : null}
         </div>

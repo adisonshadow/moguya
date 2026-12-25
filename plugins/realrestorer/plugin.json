@@ -65,7 +65,7 @@
     "imageLayerTool": true,
     "projectEntry": true,
     "hideAdvancedParams": true,
-    "promptPlaceholder": "描述要修复的问题（去模糊 / 去反光 / 老照片修复 / 降噪），或点击下方快捷任务；也可直接写英文/中文修复指令",
+      "promptPlaceholder": "描述要修复的问题（去模糊 / 去反光 / 老照片修复 / 降噪），或点击下方常用提示词；也可直接写英文/中文修复指令",
     "promptPresets": [
       {
         "label": "去模糊",
@@ -88,7 +88,7 @@
   "adjustPanel": {
     "canvas": {
       "title": "真实照片修复 RealRestorer · 画布调整条",
-      "description": "选中图片图层后点击右侧栏「真实照片修复 RealRestorer」进入调整：无需遮罩，选择快捷任务或填写修复指令后开始处理；结果按原图尺寸回贴为同一图层。",
+      "description": "选中图片图层后点击右侧栏「真实照片修复 RealRestorer」进入调整：无需遮罩，选择常用提示词或填写修复指令后开始处理；结果按原图尺寸回贴为同一图层。",
       "controls": [
         "run",
         "apply",
@@ -97,7 +97,7 @@
     },
     "sidebar": {
       "title": "真实照片修复 RealRestorer · 右侧栏配置",
-      "description": "在右侧栏选择「去模糊 / 去反光 / 老照片修复 / 降噪」快捷任务，或自行填写修复指令；执行 ComfyUI-RealRestorer 的 28 步工作流（guidance 3.0、1024 处理分辨率、auto 显存策略）。",
+      "description": "在右侧栏选择「去模糊 / 去反光 / 老照片修复 / 降噪」常用提示词，或自行填写修复指令；执行 ComfyUI-RealRestorer 的 28 步工作流（guidance 3.0、1024 处理分辨率、auto 显存策略）。",
       "controls": [
         "prompt",
         "presets",
@@ -465,7 +465,7 @@
           "git clone https://github.com/yfyang007/ComfyUI-RealRestorer ComfyUI/custom_nodes/ComfyUI-RealRestorer；推荐检出固定提交 da52adedd780244ff2f104899fb110ea929c06c9",
           "重启 ComfyUI；确认节点列表出现 RealRestorer 分类与 RealRestorer Model Loader / RealRestorer Sampler",
           "回到插件详细配置点击「检查安装」，确认 20 个模型文件、9 个节点文件与工作流均已安装",
-          "选中图片图层 → 右侧栏「真实照片修复 RealRestorer」→ 选择快捷任务或填写修复指令 → 开始处理"
+          "选中图片图层 → 右侧栏「真实照片修复 RealRestorer」→ 选择常用提示词或填写修复指令 → 开始处理"
         ]
       }
     ],

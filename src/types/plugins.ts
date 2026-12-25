@@ -34,7 +34,7 @@ export interface ImagePluginDefaults {
   brushSize?: number;
 }
 
-/** 右侧栏提示词快捷任务：点击后把对应提示词填入输入框（例如 去模糊 / 去反光 / 老照片修复 / 降噪）。 */
+  /** 右侧栏常用提示词：点击后把对应提示词填入输入框（例如 去模糊 / 去反光 / 老照片修复 / 降噪）。 */
 export interface ImagePluginPromptPreset {
   /** 按钮显示名，例如「去模糊」 */
   label: string;
@@ -57,7 +57,7 @@ export interface ImagePluginUi {
   outpaint?: boolean;
   /** 提示词输入框占位提示（缺省使用通用占位文案） */
   promptPlaceholder?: string;
-  /** 提示词快捷任务（按顺序渲染为按钮，点击填入 prompt） */
+  /** 常用提示词（按顺序渲染为按钮，点击填入 prompt；按钮区标题为「常用提示词」） */
   promptPresets?: ImagePluginPromptPreset[];
 }
 

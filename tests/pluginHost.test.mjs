@@ -94,7 +94,7 @@ const TEXT_TO_IMAGE_DEFAULT_PROMPT =
 const SHARED_QWEN_MODEL_BYTES = 17627152368;
 const REALRESTORER_DEFAULT_PROMPT = 'Restore the details and keep the original composition.';
 const REALRESTORER_PROMPT_PLACEHOLDER =
-  '描述要修复的问题（去模糊 / 去反光 / 老照片修复 / 降噪），或点击下方快捷任务；也可直接写英文/中文修复指令';
+  '描述要修复的问题（去模糊 / 去反光 / 老照片修复 / 降噪），或点击下方常用提示词；也可直接写英文/中文修复指令';
 const REALRESTORER_PROMPT_PRESETS = [
   { label: '去模糊', prompt: 'Please deblur the image and make it sharper' },
   { label: '去反光', prompt: 'Please remove the reflection from the image.' },

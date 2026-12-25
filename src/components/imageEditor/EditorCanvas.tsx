@@ -119,6 +119,8 @@ export interface EditorCanvasProps {
   onTemporaryPanChange?: (panning: boolean) => void;
   /** 扩图模式等：隐藏并禁用普通图层选择/变形框，让位于专用画布组件 */
   disableLayerSelection?: boolean;
+  /** 仅隐藏指定图层的画布渲染（不改 layerVisible / 图层数据）：插件 RGBA 结果预览期间隐藏原图层，避免透明区域透出原图 */
+  hideObjectId?: string | null;
   /** 画布编辑时虚线框（文档坐标），用于延伸棋盘格示意范围 */
   canvasEditRect?: CropDocRect | null;
   onImageNaturalSize?: (id: string, naturalW: number, naturalH: number) => void;
@@ -1231,6 +1233,7 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
     interactionMode = 'select',
     onTemporaryPanChange,
     disableLayerSelection = false,
+    hideObjectId = null,
     canvasEditRect = null,
     onImageNaturalSize,
     cropOverlay,
@@ -1917,7 +1920,7 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(fu
             />
             {objects.map((obj) => {
               const dragSnap = makeDragSnapHandlers(obj.id);
-              const shown = obj.layerVisible !== false;
+              const shown = obj.layerVisible !== false && obj.id !== hideObjectId;
               let inner: React.ReactNode;
               if (obj.type === 'image')
                 inner = (

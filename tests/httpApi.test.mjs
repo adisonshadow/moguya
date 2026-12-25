@@ -843,7 +843,7 @@ test('GET /api/plugins：八插件（Qwen 1 / SD 2 / FLUX 3 / 提示词修图 4 
     generation: false,
     outpaint: false,
     promptPlaceholder:
-      '描述要修复的问题（去模糊 / 去反光 / 老照片修复 / 降噪），或点击下方快捷任务；也可直接写英文/中文修复指令',
+      '描述要修复的问题（去模糊 / 去反光 / 老照片修复 / 降噪），或点击下方常用提示词；也可直接写英文/中文修复指令',
     promptPresets: REALRESTORER_PROMPT_PRESETS,
   });
   assert.deepEqual(

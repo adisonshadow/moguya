@@ -372,6 +372,30 @@ async function main() {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, name), fullPage: false });
   };
 
+  /** 截图像素（CSS px，与 page.screenshot 视口坐标一致）。 */
+  const screenshotPixel = async (x, y) => {
+    const buf = await page.screenshot({
+      clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 },
+    });
+    const { data } = await sharp(buf).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    return { r: data[0], g: data[1], b: data[2] };
+  };
+
+  /** 侧栏「开始处理/应用结果」操作区是否位于「常用提示词」按钮区之后（DOM 顺序 + 视觉纵向位置）。 */
+  const sidebarActionsBelowPresets = async () => {
+    return page.evaluate(() => {
+      const presets = document.querySelector('[data-testid="plugin-sidebar-presets"]');
+      const actions = document.querySelector('[data-testid="plugin-sidebar-actions"]');
+      if (!presets || !actions) return false;
+      const follows = Boolean(
+        presets.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      const pr = presets.getBoundingClientRect();
+      const ar = actions.getBoundingClientRect();
+      return follows && ar.top >= pr.bottom - 1;
+    });
+  };
+
   const openSettings = async (tab) => {
     await page.locator('[data-testid="project-open-settings-button"]').click();
     await page.locator('[data-testid="api-settings-modal"]').waitFor({ timeout: 15000 });
@@ -3071,6 +3095,8 @@ async function main() {
     assert.equal(await rrRunButton.isDisabled(), true, 'RealRestorer 未安装完整时开始处理应禁用');
     const rrSidebarText = await rrSidebar.innerText();
     assert.match(rrSidebarText, /真实照片修复 RealRestorer/);
+    assert.match(rrSidebarText, /常用提示词/, 'RealRestorer 提示词按钮区标题应为「常用提示词」');
+    assert.doesNotMatch(rrSidebarText, /快捷任务/, '界面不再使用「快捷任务」文案');
     assert.match(rrSidebarText, /缺少 30 项/);
     assert.doesNotMatch(rrSidebarText, /高级参数 · Checkpoint|Checkpoint|Denoise/, 'RealRestorer 无高级参数');
     assert.equal(await page.locator('[data-testid="plugin-sidebar-checkpoint"]').count(), 0);
@@ -3079,11 +3105,16 @@ async function main() {
     const rrPrompt = page.locator('[data-testid="plugin-sidebar-prompt"]');
     assert.equal(
       await rrPrompt.getAttribute('placeholder'),
-      '描述要修复的问题（去模糊 / 去反光 / 老照片修复 / 降噪），或点击下方快捷任务；也可直接写英文/中文修复指令',
+      '描述要修复的问题（去模糊 / 去反光 / 老照片修复 / 降噪），或点击下方常用提示词；也可直接写英文/中文修复指令',
       'RealRestorer 应使用 manifest 的 ui.promptPlaceholder',
     );
     assert.equal(await rrPrompt.inputValue(), 'Restore the details and keep the original composition.');
-    assert.equal(await page.locator('[data-testid="plugin-sidebar-presets"]').count(), 1, '应显示快捷任务区');
+    assert.equal(await page.locator('[data-testid="plugin-sidebar-presets"]').count(), 1, '应显示常用提示词区');
+    assert.equal(
+      await sidebarActionsBelowPresets(),
+      true,
+      'RealRestorer 的「开始处理」操作应位于常用提示词下方',
+    );
     for (const preset of REALRESTORER_PROMPT_PRESETS) {
       const presetButton = page.locator(`[data-testid="plugin-sidebar-preset-${preset.label}"]`);
       await presetButton.waitFor({ timeout: 5000 });
@@ -3338,6 +3369,8 @@ async function main() {
     const mattingSidebarText = await mattingSidebar.innerText();
     assert.match(mattingSidebarText, /抠图 Qwen-Image/);
     assert.match(mattingSidebarText, /抠图/);
+    assert.match(mattingSidebarText, /常用提示词/, '抠图提示词按钮区标题应为「常用提示词」');
+    assert.doesNotMatch(mattingSidebarText, /快捷任务/, '界面不再使用「快捷任务」文案');
     assert.doesNotMatch(mattingSidebarText, /高级参数|Checkpoint|Denoise/, '抠图无高级参数');
     assert.equal(await page.locator('[data-testid="plugin-sidebar-checkpoint"]').count(), 0);
     const mattingPrompt = page.locator('[data-testid="plugin-sidebar-prompt"]');
@@ -3347,6 +3380,21 @@ async function main() {
       '抠图应带出官方背景移除默认提示词',
     );
     assert.equal(await page.locator('[data-testid="plugin-sidebar-presets"]').count(), 1, '应显示快捷任务区');
+    assert.equal(
+      await page.locator('[data-testid="plugin-sidebar-run"]').count(),
+      1,
+      '抠图的「开始处理」应同样显示在右侧栏常用提示词下方',
+    );
+    assert.equal(
+      await page.locator('[data-testid="plugin-sidebar-run"]').isDisabled(),
+      false,
+      '抠图已安装且遮罩可选，侧栏开始处理应可用',
+    );
+    assert.equal(
+      await sidebarActionsBelowPresets(),
+      true,
+      '抠图的开始处理操作应位于常用提示词按钮区下方',
+    );
     for (const preset of MATTING_PROMPT_PRESETS) {
       const presetButton = page.locator(`[data-testid="plugin-sidebar-preset-${preset.label}"]`);
       await presetButton.waitFor({ timeout: 5000 });
@@ -3437,10 +3485,71 @@ async function main() {
       0,
       '自动抠图上传原图不应有红轮廓',
     );
+    // 结果未应用前：画布应直接显示抠图结果（原图层隐藏，RGBA 透明区域显示棋盘格），而不是透出原图
+    const autoPreviewBox = await page
+      .locator('[data-testid="plugin-result-preview"]')
+      .boundingBox();
+    assert.ok(
+      autoPreviewBox && autoPreviewBox.width > 100 && autoPreviewBox.height > 100,
+      '抠图结果预览应有可见尺寸',
+    );
+    const autoOpaquePixel = await screenshotPixel(
+      autoPreviewBox.x + autoPreviewBox.width * 0.2,
+      autoPreviewBox.y + autoPreviewBox.height * 0.5,
+    );
+    nearColor(autoOpaquePixel, { r: 224, g: 68, b: 102 }, 10);
+    const autoTransparentPixel = await screenshotPixel(
+      autoPreviewBox.x + autoPreviewBox.width * 0.9,
+      autoPreviewBox.y + autoPreviewBox.height * 0.5,
+    );
+    assert.ok(
+      Math.max(autoTransparentPixel.r, autoTransparentPixel.g, autoTransparentPixel.b) -
+        Math.min(autoTransparentPixel.r, autoTransparentPixel.g, autoTransparentPixel.b) <=
+        12 &&
+        autoTransparentPixel.r <= 70,
+      `未应用前透明区域应显示棋盘格而非原图蓝色：${JSON.stringify(autoTransparentPixel)}`,
+    );
+    assert.equal(
+      await page.locator('[data-testid="plugin-sidebar-apply"]').count(),
+      1,
+      '结果就绪后常用提示词下方应出现「应用结果」',
+    );
+    assert.equal(
+      await page.locator('[data-testid="plugin-sidebar-discard"]').count(),
+      1,
+      '结果就绪后常用提示词下方应出现「取消结果」',
+    );
     await shot('36i-matting-auto-result.png');
 
-    // 应用自动抠图结果：保存文档中的图片应为 RGBA、仍含透明像素，且 preserveSize 回贴 800×600
-    await page.locator('[data-testid="plugin-adjust-apply"]').click();
+    // 取消结果：预览消失，原图恢复（结果粉色/棋盘格都不再显示）
+    await page.locator('[data-testid="plugin-sidebar-discard"]').click();
+    await page.locator('[data-testid="plugin-result-preview"]').waitFor({ state: 'hidden', timeout: 10000 });
+    await waitUntil(
+      async () => !(await page.locator('[data-testid="plugin-sidebar-run"]').isDisabled()),
+      { timeout: 5000, label: '取消抠图结果后恢复可处理状态' },
+    );
+    const restoredLeft = await screenshotPixel(
+      autoPreviewBox.x + autoPreviewBox.width * 0.2,
+      autoPreviewBox.y + autoPreviewBox.height * 0.5,
+    );
+    const restoredRight = await screenshotPixel(
+      autoPreviewBox.x + autoPreviewBox.width * 0.9,
+      autoPreviewBox.y + autoPreviewBox.height * 0.5,
+    );
+    nearColor(restoredLeft, { r: 51, g: 85, b: 119 }, 8);
+    nearColor(restoredRight, { r: 51, g: 85, b: 119 }, 8);
+    assert.equal(
+      await page.locator('[data-testid="plugin-sidebar-apply"]').count(),
+      0,
+      '取消结果后应用按钮应隐藏',
+    );
+    await shot('36i2-matting-auto-cancelled.png');
+
+    // 再次运行（使用常用提示词下方的侧栏「开始处理」）→ 应用自动抠图结果：
+    // 保存文档中的图片应为 RGBA、仍含透明像素，且 preserveSize 回贴 800×600
+    await page.locator('[data-testid="plugin-sidebar-run"]').click();
+    await page.locator('[data-testid="plugin-result-preview"]').waitFor({ timeout: 60000 });
+    await page.locator('[data-testid="plugin-sidebar-apply"]').click();
     await page.locator('[data-testid="plugin-sidebar"]').waitFor({ state: 'hidden', timeout: 10000 });
     await page.getByText('已应用处理结果').waitFor({ timeout: 8000 });
     const mattingAutoSaved = await waitForSavedRgbaImage('自动抠图 RGBA 结果写入保存文档');
@@ -3571,6 +3680,26 @@ async function main() {
       mattingPaintRgba.info.channels >= 3,
       '带红轮廓的上传图片应至少为 RGB/RGBA PNG',
     );
+    const paintPreviewBox = await page
+      .locator('[data-testid="plugin-result-preview"]')
+      .boundingBox();
+    assert.ok(paintPreviewBox && paintPreviewBox.width > 100, '涂抹主体结果预览应有可见尺寸');
+    const paintOpaquePixel = await screenshotPixel(
+      paintPreviewBox.x + paintPreviewBox.width * 0.2,
+      paintPreviewBox.y + paintPreviewBox.height * 0.5,
+    );
+    nearColor(paintOpaquePixel, { r: 224, g: 68, b: 102 }, 10);
+    const paintTransparentPixel = await screenshotPixel(
+      paintPreviewBox.x + paintPreviewBox.width * 0.9,
+      paintPreviewBox.y + paintPreviewBox.height * 0.5,
+    );
+    assert.ok(
+      Math.max(paintTransparentPixel.r, paintTransparentPixel.g, paintTransparentPixel.b) -
+        Math.min(paintTransparentPixel.r, paintTransparentPixel.g, paintTransparentPixel.b) <=
+        12 &&
+        paintTransparentPixel.r <= 70,
+      `涂抹主体未应用前透明区域应显示棋盘格而非原图蓝色：${JSON.stringify(paintTransparentPixel)}`,
+    );
     await shot('36l-matting-paint-result.png');
 
     // 应用涂抹主体结果：保存后仍为带透明像素的 RGBA PNG，尺寸回贴 800×600
@@ -3655,8 +3784,8 @@ async function main() {
     console.log('  ✓ 顶栏交互模式：鼠标（图层选择）/手形（平移）单选 segment（图标垂直居中）；手形拖拽平移；中键按住临时平移、释放恢复；平移时扩图框随视野移动、目标尺寸不变');
     console.log('  ✓ 缩放与居中：鼠标滚轮、触控板双指 pinch（ctrl+wheel）均缩放画布；segment 后独立居中 fit 按钮（FullscreenExitOutlined），已居中 fit 时隐藏；原始图片/文件菜单按钮隐藏、代码留底；删除「暂无漫剧项目」保存到素材按钮及相关代码');
     console.log('  ✓ 提示词画图：未选图片/选图片都在「插件」列表显示入口卡片（不直接展开）→ 点击卡片在右侧栏进入细节（安装门槛/1K/2K/3K + 7 比例/等于画布）→ 14 节点 T2I（EmptyLatentImage 1024×576、1×1 占位图）→ 新图层 → 退出细节回列表');
-    console.log('  ✓ 真实照片修复 RealRestorer：卡片 4 tags（去模糊/去反光/老照片修复/降噪）→ 右侧栏 promptPlaceholder + 4 个快捷任务按钮点击回填 textarea → 无画布底部调整条（开始处理在右侧栏）→ 安装弹窗缺 30 项（20 模型 + 9 自定义节点文件 + 1 工作流，节点 URL 全走本地 mock，无外部请求）');
-    console.log('  ✓ 抠图 Qwen-Image：卡片 4 tags（抠图/透明背景/主体提取/Qwen-Image 2.1）→ 3 个共享模型复用、安装弹窗只缺 1 个 RGBA 工作流（8 GB 勾选显存确认）→ 安装完成 items=4、工作流落盘 → 笔刷/清除遮罩（遮罩可选）+ 4 个快捷任务（自动抠图/保留人物/保留商品/保留宠物）→ 自动抠图：官方提示词原样、上传原图无红轮廓、9 节点（TextEncodeQwenImage21 resolution=0 → KSampler 25 步 → SaveImageAdvanced RGBA）→ 保存结果仍带 alpha/透明像素且 800×600 → 涂抹主体：宿主纯红轮廓 + outlined in red 两段约束、不上传 mask、仍输出透明 RGBA');
+    console.log('  ✓ 真实照片修复 RealRestorer：卡片 4 tags（去模糊/去反光/老照片修复/降噪）→ 右侧栏「常用提示词」+ 4 个常用提示词按钮点击回填 textarea → 无画布底部调整条（开始/应用/取消在常用提示词下方）→ 安装弹窗缺 30 项（20 模型 + 9 自定义节点文件 + 1 工作流，节点 URL 全走本地 mock，无外部请求）');
+    console.log('  ✓ 抠图 Qwen-Image：卡片 4 tags（抠图/透明背景/主体提取/Qwen-Image 2.1）→ 3 个共享模型复用、安装弹窗只缺 1 个 RGBA 工作流（8 GB 勾选显存确认）→ 安装完成 items=4、工作流落盘 → 笔刷/清除遮罩（遮罩可选）+「常用提示词」4 个按钮 + 下方开始处理 → 自动抠图：官方提示词原样、上传原图无红轮廓、9 节点（TextEncodeQwenImage21 resolution=0 → KSampler 25 步 → SaveImageAdvanced RGBA）→ 未应用前直接预览 RGBA 结果（原图层隐藏、透明区棋盘格、截图像素验证）→ 取消恢复原图 → 再次运行并应用，保存结果仍带 alpha/透明像素且 800×600 → 涂抹主体：宿主纯红轮廓 + outlined in red 两段约束、不上传 mask、仍输出透明 RGBA');
     console.log('  ✓ 本地显卡：首页/项目列表不显示显卡状态条（用户要求移除）→ 设置「本地显卡」面板（名称/总显存/空闲显存/驱动/来源/刷新 + 8 插件量化与显存适配表）→ 插件列表显存适配徽标 + 详情量化/最低/推荐/适配信息 → 安装面板顶部提示');
     console.log('  ✓ 安装前显存确认：8 GB 机器上 Qwen 系列（含抠图）/FLUX/RealRestorer 确认框显示显存不足警告与必选勾选框，未勾选「确认下载并安装」禁用，勾选后放行；SD 1.5（推荐 6 GB）匹配、无需勾选；RealRestorer 仅验证不下载并截图 36c-realrestorer-hardware-warning.png；抠图按 12/16 GB 校验后实际安装工作流');
     console.log('  ✓ 项目列表封面：图片创建时即有封面；Qwen/扩图/画图自动保存后封面自动更新（640 长边缩略图、最新画布内容、URL 版本更新、卡片显示最新图）');
