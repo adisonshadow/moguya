@@ -56,3 +56,211 @@ body {
 .form-item-horizontal-not-scale > button {
   margin-top: 0 !important;
 }
+
+/* ---------------------------------------------------------------------------
+ * 项目列表封面卡片（ProjectCard）
+ * 静止只显示封面；悬停 / 键盘聚焦时渐显标题、尺寸日期与「更多操作」菜单。
+ * 触屏（无 hover）常显信息与操作，保证可发现、可操作。
+ * ------------------------------------------------------------------------- */
+.moguya-project-card {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  isolation: isolate;
+  background: #1b1b1b;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  transition:
+    transform 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.moguya-project-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.46);
+}
+
+.moguya-project-card:focus-within {
+  border-color: rgba(105, 177, 255, 0.62);
+  box-shadow:
+    0 0 0 2px rgba(105, 177, 255, 0.22),
+    0 16px 36px rgba(0, 0, 0, 0.4);
+}
+
+.moguya-project-card-open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+
+.moguya-project-card-cover {
+  position: absolute;
+  inset: 0;
+  background-color: #242424;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  transition:
+    transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1),
+    filter 0.3s ease;
+}
+
+.moguya-project-card:hover .moguya-project-card-cover {
+  transform: scale(1.045);
+}
+
+.moguya-project-card-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #555;
+  font-size: 40px;
+  background: radial-gradient(circle at 30% 20%, #2c2c2c, #1b1b1b 70%);
+}
+
+.moguya-project-card-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 9, 11, 0) 36%,
+    rgba(8, 9, 11, 0.56) 68%,
+    rgba(8, 9, 11, 0.92) 100%
+  );
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.moguya-project-card-info {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12px 14px 13px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(5px);
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.moguya-project-card:hover .moguya-project-card-scrim,
+.moguya-project-card:focus-within .moguya-project-card-scrim {
+  opacity: 1;
+}
+
+.moguya-project-card:hover .moguya-project-card-info,
+.moguya-project-card:focus-within .moguya-project-card-info {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.moguya-project-card-title {
+  display: block;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+
+.moguya-project-card-meta {
+  display: block;
+  margin-top: 2px;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 11.5px;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+}
+
+.moguya-project-card-actions {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  right: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-3px);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.moguya-project-card:hover .moguya-project-card-actions,
+.moguya-project-card:focus-within .moguya-project-card-actions {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.moguya-project-card-menu.ant-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(12, 12, 14, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+}
+
+.moguya-project-card-menu.ant-btn:hover {
+  color: #fff !important;
+  background: rgba(12, 12, 14, 0.84) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+
+/* 触屏 / 无 hover：信息与操作常显，封面略微压暗保证文字可读 */
+@media (hover: none) {
+  .moguya-project-card-cover {
+    filter: brightness(0.82);
+  }
+  .moguya-project-card-scrim,
+  .moguya-project-card-info,
+  .moguya-project-card-actions {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moguya-project-card,
+  .moguya-project-card-cover,
+  .moguya-project-card-scrim,
+  .moguya-project-card-info,
+  .moguya-project-card-actions {
+    transition: none;
+  }
+  .moguya-project-card:hover {
+    transform: none;
+  }
+  .moguya-project-card:hover .moguya-project-card-cover {
+    transform: none;
+  }
+}

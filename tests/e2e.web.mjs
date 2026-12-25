@@ -12,7 +12,7 @@
  *   · 文生图 Qwen-Image（Qwen-Image-2.1 文生图，14 节点 T2I；1K/2K/3K、比例/等于画布；未选图片/选图片都在「插件」列表显示入口卡片，点击进入右侧栏细节）
  *   · 真实照片修复 RealRestorer（order 7，无遮罩、4 节点自定义节点工作流、20 模型 + 9 节点文件 + 1 工作流；ui.promptPlaceholder + 4 个 ui.promptPresets 快捷任务；卡片进入右侧栏，画布底部无调整条）
  *   · 抠图 Qwen-Image（order 8，Qwen-Image 2.1 原生 RGBA 透明通道，9 节点官方背景移除工作流、无 6 步 LoRA；3 共享模型 + 1 工作流；不涂抹自动抠图 / 涂抹整个主体后宿主画红轮廓只保留主体；输出带 alpha 的透明 PNG）
- *   1. 首页：插件下拉完全隐藏；「新建项目」后紧跟「打开图片」；八个插件契约/排序；插件配置：未安装显示「安装」、安装后恢复启用
+ *   1. 首页：插件下拉完全隐藏；顶栏为「配置 / 新建 / 打开图片 / 插件管理」（无刷新；新建与打开图片同为主按钮）；八个插件契约/排序；插件配置：未安装显示「安装」、安装后恢复启用
  *   2. 本地 ComfyUI 安装流程：未填安装目录 → 去配置；安装目录输入即时校验（无效琥珀提示 / 有效绿色勾；Web 不显示浏览目录）；缺 6 项 → 下载/校验/复制 → 就绪
  *   3. 画布调整：具体插件入口（非去水印功能下拉）；遮罩可选；无高级参数
  *   4. 无遮罩运行：提示词原样送入 6 步工作流（无红色轮廓、无 suffix、无 mask 上传）
@@ -555,7 +555,7 @@ async function main() {
     let initialCoverUrl = '';
     let initialCoverPixel = null;
     let hardware0 = null;
-    // ===================== 1. 首页：隐藏插件下拉；新建项目后紧跟「打开图片」；八插件契约 =====================
+    // ===================== 1. 首页：隐藏插件下拉；顶栏「配置 / 新建 / 打开图片 / 插件管理」；八插件契约 =====================
     await page.goto(web.url, { waitUntil: 'networkidle' });
     await page.getByText('蘑菇鸭', { exact: true }).waitFor();
     const homePluginButton = page.locator('[data-testid="project-plugin-button"]');
@@ -569,9 +569,26 @@ async function main() {
     const homeButtonTexts = (await page.locator('header button').allInnerTexts()).map((t) =>
       t.replace(/\s/g, ''),
     );
-    const newIndex = homeButtonTexts.indexOf('新建项目');
-    const openIndex = homeButtonTexts.indexOf('打开图片');
-    assert.ok(newIndex >= 0 && openIndex === newIndex + 1, `「打开图片」应紧跟在「新建项目」后：${JSON.stringify(homeButtonTexts)}`);
+    assert.deepEqual(
+      homeButtonTexts,
+      ['配置', '新建', '打开图片', '插件管理'],
+      '首页顶栏按钮顺序应为：配置 / 新建 / 打开图片 / 插件管理（刷新已移除，插件管理移到打开图片后面）',
+    );
+    assert.equal(
+      await page.locator('header').getByText('刷新', { exact: true }).count(),
+      0,
+      '首页顶栏不再显示「刷新」按钮',
+    );
+    const homeNewButton = page.locator('[data-testid="project-new-button"]');
+    const homeOpenImageButton = page.locator('[data-testid="project-open-image-button"]');
+    assert.equal((await homeNewButton.innerText()).trim(), '新建', '新建项目按钮文案应为「新建」');
+    assert.equal(
+      await homeOpenImageButton.evaluate((el) => getComputedStyle(el).backgroundColor),
+      await homeNewButton.evaluate((el) => getComputedStyle(el).backgroundColor),
+      '「打开图片」应与「新建」使用相同的主按钮样式',
+    );
+    assert.match(await homeOpenImageButton.getAttribute('class'), /ant-btn-primary/, '打开图片应为 primary 按钮');
+    assert.match(await homeNewButton.getAttribute('class'), /ant-btn-primary/, '新建应为 primary 按钮');
     assert.equal(await page.locator('[data-testid="project-watermark-button"]').count(), 0);
     assert.equal(await page.locator('[data-testid="project-watermark-plugin-watermark-removal-llm"]').count(), 0);
     assert.equal(await page.locator('.ant-dropdown:not(.ant-dropdown-hidden)').count(), 0);
@@ -1692,7 +1709,7 @@ async function main() {
 
     // ===================== 7. 右侧栏插件入口：具体插件按钮（非「去水印」分组下拉） =====================
     // 打开已有项目进入编辑器；选择图片图层后，右侧栏应显示 物体移除 Qwen-Image 的单独入口。
-    await page.locator('.ant-card-cover').first().click();
+    await page.locator('[data-testid="project-card-open"]').first().click();
     await page.waitForURL(/#\/image-editor/, { timeout: 30000 });
     await page.locator('.yiman-image-editor-layer-item').first().waitFor({ timeout: 10000 });
     await page.locator('.yiman-image-editor-layer-item').first().click();
@@ -2194,8 +2211,8 @@ async function main() {
     assert.equal(afterExitDoc.docHeight, targetH);
 
     // 重新进入同一个项目：2 个文字图层都在（之前“退出去再进来什么都没有”的回归）
-    await page.locator('.ant-card-cover').first().waitFor({ timeout: 10000 });
-    await page.locator('.ant-card-cover').first().click();
+    await page.locator('[data-testid="project-card-open"]').first().waitFor({ timeout: 10000 });
+    await page.locator('[data-testid="project-card-open"]').first().click();
     await page.waitForURL(/#\/image-editor/, { timeout: 30000 });
     await page.locator('.yiman-image-editor-layer-item').first().waitFor({ timeout: 10000 });
     await page.waitForTimeout(550);
@@ -3754,7 +3771,7 @@ async function main() {
       8,
     );
     assert.notEqual(finalProject.cover_url, coverBeforeGenUrl, '封面版本应更新，列表不显示旧截图');
-    const listCover = page.locator('.ant-card-cover > div').first();
+    const listCover = page.locator('[data-testid="project-card-cover"]').first();
     await listCover.waitFor({ timeout: 8000 });
     const listCoverBg = await listCover.evaluate((el) => getComputedStyle(el).backgroundImage);
     assert.match(listCoverBg, /\/cover\?v=/, '项目列表卡片应显示最新封面背景图（非占位图标）');
@@ -3762,11 +3779,141 @@ async function main() {
     assert.equal(await listCover.locator('.anticon-picture').count(), 0, '有封面时不再显示占位图标');
     await shot('37-list-cover-updated.png');
 
+    // ===================== 18. 首页卡片重设计：静止只有封面；悬停才出现标题/尺寸日期/更多操作；重命名/删除仍可用 =====================
+    assert.deepEqual(
+      (await page.locator('header button').allInnerTexts()).map((t) => t.replace(/\s/g, '')),
+      ['配置', '新建', '打开图片', '插件管理'],
+      '返回首页后顶栏顺序仍为：配置 / 新建 / 打开图片 / 插件管理',
+    );
+    assert.equal(
+      await page.locator('header').getByText('刷新', { exact: true }).count(),
+      0,
+      '返回首页后仍不显示刷新按钮',
+    );
+    const projectCards = page.locator('[data-testid="project-card"]');
+    await projectCards.first().waitFor({ timeout: 10000 });
+    assert.equal(await projectCards.count(), finalList.length, '每个项目对应一张封面卡片');
+    assert.equal(await page.locator('.ant-card').count(), 0, '卡片已不再使用 AntD Card 旧结构');
+    assert.equal(await page.locator('.ant-card-actions').count(), 0, '卡片底部「打开/重命名/更多」操作栏应已移除');
+    // 鼠标移开卡片，等过渡结束后确认静止态不显示任何文字/操作（第一眼只有封面）
+    await page.mouse.move(1400, 985);
+    await page.waitForTimeout(400);
+    const firstCard = projectCards.first();
+    const firstProjectId = await firstCard.getAttribute('data-project-id');
+    const firstProjectName = await firstCard.getAttribute('data-project-name');
+    assert.ok(firstProjectId && firstProjectName, '卡片应带项目 id 与名称数据');
+    assert.equal(
+      await firstCard.locator('[data-testid="project-card-info"]').evaluate((el) => getComputedStyle(el).opacity),
+      '0',
+      '静止状态不应显示项目名称/尺寸/日期',
+    );
+    assert.equal(
+      await firstCard.locator('[data-testid="project-card-actions"]').evaluate((el) => getComputedStyle(el).opacity),
+      '0',
+      '静止状态不应显示更多操作按钮',
+    );
+    assert.equal(
+      await firstCard.locator('[data-testid="project-card-actions"]').evaluate((el) => getComputedStyle(el).pointerEvents),
+      'none',
+      '静止时隐藏的更多操作区不应拦截封面点击',
+    );
+    assert.equal(
+      await firstCard.locator('[data-testid="project-card-open"]').getAttribute('aria-label'),
+      `打开项目：${firstProjectName}（${finalList.find((p) => p.id === firstProjectId)?.doc_width} × ${finalList.find((p) => p.id === firstProjectId)?.doc_height}）`,
+      '封面按钮应有可读的无障碍名称（含项目名与尺寸）',
+    );
+    await shot('38-project-cards-rest.png');
+
+    // 悬停：渐显标题、尺寸日期与右上角更多操作
+    await firstCard.hover();
+    await page.waitForTimeout(400);
+    assert.equal(
+      await firstCard.locator('[data-testid="project-card-info"]').evaluate((el) => getComputedStyle(el).opacity),
+      '1',
+      '悬停应显示项目信息',
+    );
+    assert.equal(
+      await firstCard.locator('[data-testid="project-card-actions"]').evaluate((el) => getComputedStyle(el).opacity),
+      '1',
+      '悬停应显示更多操作按钮',
+    );
+    assert.equal(
+      await firstCard.locator('[data-testid="project-card-actions"]').evaluate((el) => getComputedStyle(el).pointerEvents),
+      'auto',
+      '悬停时更多操作按钮应可点击',
+    );
+    assert.equal(
+      (await firstCard.locator('[data-testid="project-card-title"]').innerText()).trim(),
+      firstProjectName,
+      '悬停显示的标题应与项目名一致',
+    );
+    assert.match(
+      await firstCard.locator('[data-testid="project-card-meta"]').innerText(),
+      /^\d+\s*×\s*\d+\s*·\s*\d{4}-\d{2}-\d{2}$/,
+      '悬停显示的尺寸日期格式应简洁（尺寸 · 日期）',
+    );
+    await shot('38b-project-cards-hover.png');
+
+    // 更多操作菜单：重命名（验证改名后卡片标题/API 同步）
+    await firstCard.locator('[data-testid="project-card-menu"]').click();
+    await page.locator('[data-testid="project-card-rename"]').waitFor({ timeout: 5000 });
+    await page.waitForTimeout(350);
+    await shot('38c-project-cards-menu.png');
+    await page.locator('[data-testid="project-card-rename"]').click();
+    const renameModal = page.locator('.ant-modal:visible');
+    await renameModal.waitFor({ timeout: 8000 });
+    await renameModal.locator('input').first().fill('端到端重命名项目');
+    await renameModal.getByRole('button', { name: /保\s*存/ }).click();
+    await renameModal.waitFor({ state: 'hidden', timeout: 10000 });
+    await waitToastsGone(page);
+    await waitUntil(
+      async () => (await firstCard.getAttribute('data-project-name')) === '端到端重命名项目',
+      { timeout: 10000, label: '重命名后卡片数据更新' },
+    );
+    const renamedProjects = await apiJson(web.url, '/api/image-projects');
+    assert.equal(
+      renamedProjects.find((p) => p.id === firstProjectId)?.name,
+      '端到端重命名项目',
+      '重命名应持久化到项目 API',
+    );
+    await firstCard.hover();
+    await page.waitForTimeout(350);
+    assert.equal(
+      (await firstCard.locator('[data-testid="project-card-title"]').innerText()).trim(),
+      '端到端重命名项目',
+      '重命名后卡片悬停标题应更新',
+    );
+    await shot('38d-project-card-renamed.png');
+
+    // 更多操作菜单：删除（确认后从列表/API 移除）
+    const countBeforeDelete = (await apiJson(web.url, '/api/image-projects')).length;
+    await firstCard.locator('[data-testid="project-card-menu"]').click();
+    await page.locator('[data-testid="project-card-delete"]').waitFor({ timeout: 5000 });
+    await page.locator('[data-testid="project-card-delete"]').click();
+    const deleteConfirm = page.locator('.ant-modal-confirm:visible');
+    await deleteConfirm.waitFor({ timeout: 8000 });
+    await page.waitForTimeout(350);
+    await shot('38e-project-card-delete-confirm.png');
+    await deleteConfirm.locator('.ant-btn-dangerous').click();
+    await waitUntil(
+      async () => (await apiJson(web.url, '/api/image-projects')).length === countBeforeDelete - 1,
+      { timeout: 10000, label: '删除项目后 API 列表减少' },
+    );
+    await waitUntil(async () => (await projectCards.count()) === countBeforeDelete - 1, {
+      timeout: 10000,
+      label: '删除项目后卡片数量减少',
+    });
+    assert.equal(await page.locator(`[data-project-id="${firstProjectId}"]`).count(), 0, '已删除项目的卡片应消失');
+    await waitToastsGone(page);
+    await page.mouse.move(1400, 985);
+    await page.waitForTimeout(300);
+    await shot('39-project-cards-after-delete.png');
+
     assert.deepEqual(pageErrors, [], `页面出现未捕获异常：${pageErrors.join('; ')}`);
     assert.deepEqual(consoleErrors, [], `控制台出现 error：${consoleErrors.join('; ')}`);
 
     console.log('E2E PASS');
-    console.log('  ✓ 八个具体定向插件（物体移除 Qwen-Image / 局部重绘 SD 1.5 / 局部重绘 FLUX.1 / 提示词修图 Qwen-Image / 扩图 Qwen-Image / 文生图 Qwen-Image / 真实照片修复 RealRestorer / 抠图 Qwen-Image）；首页插件下拉完全隐藏、新建项目后紧跟「打开图片」');
+    console.log('  ✓ 八个具体定向插件（物体移除 Qwen-Image / 局部重绘 SD 1.5 / 局部重绘 FLUX.1 / 提示词修图 Qwen-Image / 扩图 Qwen-Image / 文生图 Qwen-Image / 真实照片修复 RealRestorer / 抠图 Qwen-Image）；首页插件下拉完全隐藏、顶栏「配置 / 新建 / 打开图片 / 插件管理」（无刷新；新建与打开图片同为主按钮）');
     console.log('  ✓ 安装流程：未填安装目录引导 → 本地配置 → 缺 6 项 → 确认下载 → 校验/复制 → 安装完整/已就绪');
     console.log('  ✓ 安装目录即时检查：非 ComfyUI 目录显示无效原因 → 带 models/+main.py 的目录显示绿色勾；Web 模式无浏览目录按钮');
     console.log('  ✓ 无遮罩：17 节点 6 步工作流，默认提示词无后缀、无红色轮廓、不传 mask');
@@ -3789,6 +3936,7 @@ async function main() {
     console.log('  ✓ 本地显卡：首页/项目列表不显示显卡状态条（用户要求移除）→ 设置「本地显卡」面板（名称/总显存/空闲显存/驱动/来源/刷新 + 8 插件量化与显存适配表）→ 插件列表显存适配徽标 + 详情量化/最低/推荐/适配信息 → 安装面板顶部提示');
     console.log('  ✓ 安装前显存确认：8 GB 机器上 Qwen 系列（含抠图）/FLUX/RealRestorer 确认框显示显存不足警告与必选勾选框，未勾选「确认下载并安装」禁用，勾选后放行；SD 1.5（推荐 6 GB）匹配、无需勾选；RealRestorer 仅验证不下载并截图 36c-realrestorer-hardware-warning.png；抠图按 12/16 GB 校验后实际安装工作流');
     console.log('  ✓ 项目列表封面：图片创建时即有封面；Qwen/扩图/画图自动保存后封面自动更新（640 长边缩略图、最新画布内容、URL 版本更新、卡片显示最新图）');
+    console.log('  ✓ 项目卡片重设计：静止只显示封面（标题/尺寸日期/操作透明度 0，无旧底部操作栏）→ 悬停渐显标题、尺寸日期与右上角更多操作 → 经 More 菜单重命名（卡片/API 同步）→ 经 More 菜单删除（确认后卡片与 API 列表减少）→ 触屏样式保留');
     console.log(`  ✓ 截图：${path.relative(REPO_ROOT, SCREENSHOT_DIR)}/`);
   } catch (e) {
     await shot('99-failure.png').catch(() => {});

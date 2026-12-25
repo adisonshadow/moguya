@@ -8,7 +8,6 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { App, Layout, Row, Col, Input, Button, Space, Empty, Modal, Form, Select, Typography, Dropdown, Tooltip, Tag } from 'antd';
 import {
   PlusOutlined,
-  ReloadOutlined,
   SettingOutlined,
   AppstoreOutlined,
   ThunderboltOutlined,
@@ -95,7 +94,6 @@ const ProjectList: React.FC = () => {
   const { message, modal } = App.useApp();
   const navigate = useNavigate();
   const [projects, setProjects] = useState<ImageProjectItem[]>([]);
-  const [loading, setLoading] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [sortBy, setSortBy] = useState<SortBy>('updated_at');
   const [createOpen, setCreateOpen] = useState(false);
@@ -114,15 +112,12 @@ const ProjectList: React.FC = () => {
 
   const loadProjects = useCallback(async () => {
     if (!window.yiman?.imageProjects) return;
-    setLoading(true);
     try {
       const list = await window.yiman.imageProjects.list();
       setProjects(list as ImageProjectItem[]);
     } catch (e) {
       message.error('加载项目失败');
       console.error(e);
-    } finally {
-      setLoading(false);
     }
   }, [message]);
 
@@ -477,16 +472,6 @@ const ProjectList: React.FC = () => {
             )
           ) : null}
           <Button
-            icon={<AppstoreOutlined />}
-            onClick={() => {
-              setSettingsTab('plugins');
-              setSettingsOpen(true);
-            }}
-            data-testid="project-open-plugins-button"
-          >
-            插件管理
-          </Button>
-          <Button
             icon={<SettingOutlined />}
             onClick={() => {
               setSettingsTab('general');
@@ -496,18 +481,17 @@ const ProjectList: React.FC = () => {
           >
             配置
           </Button>
-          <Button icon={<ReloadOutlined />} onClick={loadProjects} loading={loading || importing}>
-            刷新
-          </Button>
           <Button
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => setCreateOpen(true)}
             data-testid="project-new-button"
+            autoInsertSpace={false}
           >
-            新建项目
+            新建
           </Button>
           <Button
+            type="primary"
             icon={<PictureOutlined />}
             onClick={() => openImageInputRef.current?.click()}
             loading={importing}
@@ -515,6 +499,16 @@ const ProjectList: React.FC = () => {
             title="选择一张图片并据此创建项目（与拖拽图片相同）"
           >
             打开图片
+          </Button>
+          <Button
+            icon={<AppstoreOutlined />}
+            onClick={() => {
+              setSettingsTab('plugins');
+              setSettingsOpen(true);
+            }}
+            data-testid="project-open-plugins-button"
+          >
+            插件管理
           </Button>
         </Space>
       </Header>
@@ -549,12 +543,17 @@ const ProjectList: React.FC = () => {
             description={
               searchText
                 ? '没有匹配的项目'
-                : '还没有项目，点击「新建项目」或把图片拖进本页'
+                : '还没有项目，点击「新建」或把图片拖进本页'
             }
             style={{ marginTop: 80 }}
           >
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
-              新建项目
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => setCreateOpen(true)}
+              autoInsertSpace={false}
+            >
+              新建
             </Button>
           </Empty>
         ) : (
